@@ -1,0 +1,22 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Luau
+        run: |
+          curl -fsSL -o luau.zip https://github.com/luau-lang/luau/releases/latest/download/luau-ubuntu.zip
+          unzip luau.zip -d "$RUNNER_TEMP/luau"
+          echo "$RUNNER_TEMP/luau" >> "$GITHUB_PATH"
+      - run: luau-analyze src tests
+      - run: luau tests/run.luau
