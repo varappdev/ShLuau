@@ -3,6 +3,7 @@
 -- expansions (2.6). Command substitutions are parsed by calling back into the
 -- parser, which is what makes their closing parenthesis unambiguous.
 
+local Editions = require("./editions")
 local Source = require("./source")
 local types = require("./types")
 
@@ -28,6 +29,7 @@ export type Token = {
 export type Lexer = {
 	src: Source,
 	ioLocations: boolean,
+	rules: Editions.Rules,
 	-- Here-documents whose bodies start after the next newline.
 	pending: { types.HereDocument },
 	-- Parses commands up to the end of the source, or up to and including a `)`.
@@ -46,7 +48,7 @@ type Mode = "word" | "double" | "document" | "brace" | "doubleBrace" | "arithmet
 local BACKSLASH, NEWLINE, DOLLAR, BACKQUOTE = 92, 10, 36, 96
 local SINGLE, DOUBLE, OPEN, CLOSE = 39, 34, 40, 41
 local OPEN_BRACE, CLOSE_BRACE, HASH, EQUALS = 123, 125, 35, 61
-local SPACE, TAB, COLON, LESS, GREATER = 32, 9, 58, 60, 62
+local SPACE, TAB, COLON, LESS, GREATER, AMPERSAND = 32, 9, 58, 60, 62, 38
 
 local function set(characters: string): { [number]: boolean }
 	local result = {}
@@ -93,8 +95,13 @@ local Lexer = {}
 
 local readParts: (lx: Lexer, mode: Mode) -> ({ WordPart }, { [WordPart]: number }, number, string?)
 
-function Lexer.new(src: Source, ioLocations: boolean, parseProgram: (Source, number?) -> Program): Lexer
-	return { src = src, ioLocations = ioLocations, pending = {}, parseProgram = parseProgram }
+function Lexer.new(
+	src: Source,
+	ioLocations: boolean,
+	rules: Editions.Rules,
+	parseProgram: (Source, number?) -> Program
+): Lexer
+	return { src = src, ioLocations = ioLocations, rules = rules, pending = {}, parseProgram = parseProgram }
 end
 
 -- Quoting -------------------------------------------------------------------
@@ -163,7 +170,7 @@ local function decodeDollarSingle(text: string, pos: number): (string?, number)
 end
 
 -- Removes quoting from a here-document delimiter, which is never expanded.
-local function removeQuotes(raw: string): (string, boolean)
+local function removeQuotes(raw: string, rules: Editions.Rules): (string, boolean)
 	local pieces: { string } = {}
 	local quoted = false
 	local pos = 1
@@ -186,7 +193,7 @@ local function removeQuotes(raw: string): (string, boolean)
 			local close = string.find(raw, "'", pos + 1, true) or #raw + 1
 			table.insert(pieces, string.sub(raw, pos + 1, close - 1))
 			pos = close + 1
-		elseif character == "$" and following == "'" and not inDouble then
+		elseif character == "$" and following == "'" and not inDouble and rules.dollarSingleQuotes then
 			quoted = true
 			local value, after = decodeDollarSingle(raw, pos + 2)
 			table.insert(pieces, value or "")
@@ -392,7 +399,7 @@ local function readDollar(lx: Lexer, quoted: boolean): WordPart?
 		local part = if byte == OPEN then readParenthesized(lx, start) else readBraced(lx, start, quoted)
 		Source.leave(src)
 		return part
-	elseif byte == SINGLE and not quoted then
+	elseif byte == SINGLE and not quoted and lx.rules.dollarSingleQuotes then
 		local value, after = decodeDollarSingle(src.text, src.pos + 1)
 		if not value then
 			return Source.fail(src, "unterminated single quote", start, true)
@@ -636,8 +643,8 @@ end
 
 -- Here-documents ------------------------------------------------------------
 
-function Lexer.readDelimiter(src: Source, token: Token): (string, boolean)
-	return removeQuotes(string.sub(src.text, token.start, token.stop - 1))
+function Lexer.readDelimiter(lx: Lexer, token: Token): (string, boolean)
+	return removeQuotes(string.sub(lx.src.text, token.start, token.stop - 1), lx.rules)
 end
 
 -- Reads one body with the cursor at the start of its first line.
@@ -713,12 +720,7 @@ local function readHereDocument(lx: Lexer, document: types.HereDocument)
 		end
 		table.insert(map, Source.origin(src, pos))
 		local derived = Source.derive(src, content, map)
-		parts = readParts({
-			src = derived,
-			ioLocations = lx.ioLocations,
-			pending = {},
-			parseProgram = lx.parseProgram,
-		}, "document")
+		parts = readParts(Lexer.new(derived, lx.ioLocations, lx.rules, lx.parseProgram), "document")
 	end
 	document.body = { kind = "Word", parts = parts, span = span }
 end
@@ -762,6 +764,9 @@ function Lexer.next(lx: Lexer): Token
 		local operator = ""
 		local stop = start
 		while byte and OPERATORS[operator .. string.char(byte)] do
+			if operator == ";" and byte == AMPERSAND and not lx.rules.caseFallthrough then
+				break
+			end
 			operator ..= string.char(byte)
 			src.pos += 1
 			stop = src.pos

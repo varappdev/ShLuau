@@ -1,7 +1,7 @@
 import Shluau.Bytes
 /-!
 Compares the model with the Luau parser, on the lines that `tests/model.luau`
-writes: an option, what the Luau parser said, and the source in hexadecimal. The
+writes: the edition, whether `ioLocations` is on, what the Luau parser said, and the source in hexadecimal. The
 argument is the nesting limit, 150 if it is left out.
 -/
 
@@ -19,14 +19,27 @@ def describe : Res Unit → String
   | .tooDeep => "too-deep"
   | .fault => "fault"
 
+def editionOf : String → Option Edition
+  | "1992" => some .y1992
+  | "2001" => some .y2001
+  | "2002" => some .y2002
+  | "2004" => some .y2004
+  | "2008" => some .y2008
+  | "2013" => some .y2013
+  | "2016" => some .y2016
+  | "2017" => some .y2017
+  | "2024" => some .y2024
+  | _ => none
+
 partial def loop (maxDepth : Nat) (input : IO.FS.Stream) (counts : List (String × Nat)) (bad : Nat) :
     IO (List (String × Nat) × Nat) := do
   let line ← input.getLine
   if line.isEmpty then return (counts, bad)
   match (line.dropEndWhile (· == '\n')).toString.splitOn " " with
-  | [io, expected, hex] =>
+  | [year, io, expected, hex] =>
+    let some edition := editionOf year | throw <| IO.userError s!"bad edition: {line}"
     let text := fromHex hex.toUTF8.toList
-    let actual := describe (parse (io == "1") maxDepth text)
+    let actual := describe (parse { edition, ioLocations := io == "1" } maxDepth text)
     if actual != expected then
       IO.println s!"DIFFERENT: Luau says {expected}, the model says {actual}: {line}"
     let n := (counts.lookup expected).getD 0 + 1

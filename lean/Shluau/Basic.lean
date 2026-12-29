@@ -156,12 +156,42 @@ def opensCompound : Tok → Bool
 
 end Tok
 
-/-- What the grammar needs from a lexer, over a type `σ` of input states.
+/-- `Rules` in editions.luau: what the syntax of an edition of POSIX has. Without
+`declarationUtilities`, which only changes the syntax tree. -/
+structure Rules where
+  /-- `$'...'` -/
+  dollarSingleQuotes : Bool
+  /-- `;&` -/
+  caseFallthrough : Bool
+  /-- `(esac)` as a `case` pattern -/
+  parenthesizedEsac : Bool
+  /-- `for name; do` -/
+  forSemicolon : Bool
+  /-- `for name in; do` -/
+  forEmptyList : Bool
+  /-- The last `case` item can end without `;;`. -/
+  optionalLastTerminator : Bool
+  deriving Repr, DecidableEq
+
+/-- The editions of POSIX that specify the shell. -/
+inductive Edition where
+  | y1992 | y2001 | y2002 | y2004 | y2008 | y2013 | y2016 | y2017 | y2024
+  deriving Repr, DecidableEq
+
+def Edition.rules : Edition → Rules
+  | .y1992 => ⟨false, false, false, false, false, false⟩
+  | .y2001 | .y2002 | .y2004 | .y2008 | .y2013 => ⟨false, false, false, false, true, true⟩
+  | .y2016 | .y2017 => ⟨false, false, false, true, true, true⟩
+  | .y2024 => ⟨true, true, true, true, true, true⟩
+
+/-- What the grammar needs from a lexer, over a type `σ` of input states. It also
+holds the rules of the edition, for the grammar and the parser.
 
 `next d s` reads a token with `d` levels of nesting left; it depends on `d`
 because words contain command substitutions. `note` records that a here-document
 was requested, and `clear` says that none is waiting for its body. -/
 structure Lexer (σ : Type) where
+  rules : Rules
   next : Nat → σ → Res (Tok × σ)
   note : Tok → Tok → σ → σ
   clear : σ → Bool

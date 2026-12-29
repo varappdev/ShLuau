@@ -25,6 +25,11 @@ structure St where
   pending : List Pending
   deriving Repr, DecidableEq
 
+/-- What `shluau.parse` is asked for. -/
+structure Options where
+  edition : Edition := .y2024
+  ioLocations : Bool := false
+
 namespace Bytes
 
 inductive Mode where
@@ -153,23 +158,23 @@ theorem decodeDollarSingle_le (t : Text) : (decodeDollarSingle t).2.length ≤ t
     simp only [List.length_cons] at *; omega
 
 /-- `removeQuotes`: the delimiter and whether it was quoted. -/
-def removeQuotes (inDouble : Bool) (t : Text) : Text × Bool :=
+def removeQuotes (R : Rules) (inDouble : Bool) (t : Text) : Text × Bool :=
   match t with
   | [] => ([], false)
   | c :: r =>
-    if c = 92 ∧ r.head? = some 10 then removeQuotes inDouble (r.drop 1)
+    if c = 92 ∧ r.head? = some 10 then removeQuotes R inDouble (r.drop 1)
     else if c = 92 ∧ (¬ inDouble ∨ r.head?.all fun f => "$`\"\\".toList.any fun d => ch d == f) then
-      (r.take 1 ++ (removeQuotes inDouble (r.drop 1)).1, true)
-    else if c = ch '"' then ((removeQuotes (!inDouble) r).1, true)
+      (r.take 1 ++ (removeQuotes R inDouble (r.drop 1)).1, true)
+    else if c = ch '"' then ((removeQuotes R (!inDouble) r).1, true)
     else if c = ch '\'' ∧ ¬ inDouble then
       (r.takeWhile (· ≠ ch '\'') ++
-        (removeQuotes inDouble (r.drop ((r.takeWhile (· ≠ ch '\'')).length + 1))).1, true)
-    else if c = ch '$' ∧ r.head? = some (ch '\'') ∧ ¬ inDouble then
+        (removeQuotes R inDouble (r.drop ((r.takeWhile (· ≠ ch '\'')).length + 1))).1, true)
+    else if c = ch '$' ∧ r.head? = some (ch '\'') ∧ ¬ inDouble ∧ R.dollarSingleQuotes then
       have := decodeDollarSingle_le (r.drop 1)
       ((decodeDollarSingle (r.drop 1)).1 ++
-        (removeQuotes inDouble (decodeDollarSingle (r.drop 1)).2).1, true)
+        (removeQuotes R inDouble (decodeDollarSingle (r.drop 1)).2).1, true)
     else
-      let p := removeQuotes inDouble r
+      let p := removeQuotes R inDouble r
       (c :: p.1, p.2)
 termination_by t.length
 decreasing_by
@@ -270,7 +275,7 @@ structure Sub where
   program : Bool → Text → Res Text
   parts : Mode → Text → Res Parts
 
-variable (sub : Option Sub)
+variable (R : Rules) (sub : Option Sub)
 
 /-- `readArithmetic`, after the second parenthesis. `none` means that the
 parentheses don't pair up. -/
@@ -330,7 +335,7 @@ def readDollar (quoted : Bool) (t : Text) : Res (Option Text) :=
       | some sb => do
         let r ← (if c = ch '(' then readParenthesized sb r else readBraced sb quoted r : Res Text)
         return some r
-    else if c = ch '\'' ∧ ¬ quoted then
+    else if c = ch '\'' ∧ ¬ quoted ∧ R.dollarSingleQuotes then
       match afterDollarSingle r with
       | none => .syntaxError
       | some r => .ok (some r)
@@ -395,7 +400,7 @@ def readParts (double : Text → Res Text) (mode : Mode) :
       let r ← readBackquoted sub mode r
       add r
     else if c = ch '$' then
-      match ← readDollar sub (¬ mode.unquoted) r with
+      match ← readDollar R sub (¬ mode.unquoted) r with
       | some r => add r
       | none => addText [c] r
     else
@@ -409,13 +414,13 @@ def readParts (double : Text → Res Text) (mode : Mode) :
 /-- `readDoubleQuoted`, after the quote. Another quote ends it, so the call for
 a nested one is never made. -/
 def readDoubleQuoted (t : Text) : Res Text := do
-  let p ← readParts sub (fun _ => .fault) .double (t.length + 1) 0 (some []) false t
+  let p ← readParts R sub (fun _ => .fault) .double (t.length + 1) 0 (some []) false t
   match skipContinuations p.rest with
   | [] => .syntaxError
   | _ :: r => return r
 
 def parts (mode : Mode) (t : Text) : Res Parts :=
-  readParts sub (readDoubleQuoted sub) mode (t.length + 1) 0 (some []) false t
+  readParts R sub (readDoubleQuoted R sub) mode (t.length + 1) 0 (some []) false t
 
 /-! ## Here-documents -/
 
@@ -490,7 +495,7 @@ def readHereDocuments : List Pending → Text → Res Text
     | none => .syntaxError
     | some (body, r) => do
       if ¬ doc.quoted then
-        let _ ← parts sub .document body
+        let _ ← parts R sub .document body
       readHereDocuments docs r
 
 /-! ## Tokens -/
@@ -509,10 +514,11 @@ def skipBlanks (t : Text) : Text :=
 termination_by t.length
 
 /-- Adds the next character to an operator, if that makes an operator. -/
-def extendOp : Op → UInt8 → Option Op
+def extendOp (R : Rules) : Op → UInt8 → Option Op
   | .pipe, c => if c = ch '|' then some .orIf else none
   | .amp, c => if c = ch '&' then some .andIf else none
-  | .semi, c => if c = ch ';' then some .dsemi else if c = ch '&' then some .semiAnd else none
+  | .semi, c => if c = ch ';' then some .dsemi
+      else if c = ch '&' ∧ R.caseFallthrough then some .semiAnd else none
   | .less, c => if c = ch '<' then some .dless else if c = ch '&' then some .lessAnd
       else if c = ch '>' then some .lessGreat else none
   | .great, c => if c = ch '>' then some .dgreat else if c = ch '&' then some .greatAnd
@@ -527,20 +533,19 @@ def firstOp (c : UInt8) : Option Op :=
   else if c = ch '>' then some .great else if c = ch '(' then some .lparen
   else if c = ch ')' then some .rparen else none
 
-def munch (o : Op) (t : Text) : Op × Text :=
+def munch (R : Rules) (o : Op) (t : Text) : Op × Text :=
   match h : skipContinuations t with
   | [] => (o, [])
   | c :: r =>
     have : r.length < t.length := by
       have := skipContinuations_le t
       simp only [h, List.length_cons] at this; omega
-    match extendOp o c with
-    | some o' => munch o' r
+    match extendOp R o c with
+    | some o' => munch R o' r
     | none => (o, c :: r)
 termination_by t.length
 
-/-- `ioLocations` is the option of the same name. -/
-def wordToken (ioLocations : Bool) (t : Text) (p : Parts) : Tok :=
+def wordToken (o : Options) (t : Text) (p : Parts) : Tok :=
   let beforeRedirect := match skipContinuations p.rest with
     | c :: _ => c = ch '<' || c = ch '>'
     | [] => false
@@ -549,36 +554,39 @@ def wordToken (ioLocations : Bool) (t : Text) (p : Parts) : Tok :=
   | none => .rich p.assign raw
   | some l =>
     if beforeRedirect && (l ≠ [] && l.all digit
-        || ioLocations && l.head? = some (ch '{') && l.getLast? = some (ch '}') && l.length > 2)
+        || o.ioLocations && l.head? = some (ch '{') && l.getLast? = some (ch '}') && l.length > 2)
     then .io
     else .lit (str l)
 
 /-- `Lexer.next`. -/
-def next (ioLocations : Bool) (s : St) : Res (Tok × St) :=
+def next (o : Options) (s : St) : Res (Tok × St) :=
   match skipBlanks s.text with
   | [] => if s.pending = [] then .ok (.eof, ⟨[], []⟩) else .syntaxError
   | c :: r =>
     if c = 10 then do
-      let r ← readHereDocuments sub s.pending r
+      let r ← readHereDocuments o.edition.rules sub s.pending r
       return (.newline, ⟨r, []⟩)
     else
       match firstOp c with
-      | some o => .ok (.op (munch o r).1, ⟨(munch o r).2, s.pending⟩)
+      | some op =>
+        let p := munch o.edition.rules op r
+        .ok (.op p.1, ⟨p.2, s.pending⟩)
       | none => do
-        let p ← parts sub .word (c :: r)
-        return (wordToken ioLocations (c :: r) p, ⟨p.rest, s.pending⟩)
+        let p ← parts o.edition.rules sub .word (c :: r)
+        return (wordToken o (c :: r) p, ⟨p.rest, s.pending⟩)
 
 /-- `table.insert(p.lx.pending, document)` in `parseRedirect`. -/
-def note (o w : Tok) (s : St) : St :=
+def note (R : Rules) (o w : Tok) (s : St) : St :=
   let q : Text × Bool := match w with
     | .lit l => (l.toList.map ch, false)
-    | .rich _ raw => removeQuotes false raw
+    | .rich _ raw => removeQuotes R false raw
     | _ => ([], false)
   ⟨s.text, s.pending ++ [⟨q.1, q.2, o = .op .dlessDash⟩]⟩
 
-def lexerOf (next : Nat → St → Res (Tok × St)) : Lexer St where
+def lexerOf (R : Rules) (next : Nat → St → Res (Tok × St)) : Lexer St where
+  rules := R
   next
-  note
+  note := note R
   clear s := s.pending = []
   size s := s.text.length
 
@@ -587,27 +595,27 @@ structure Level where
   next : Nat → St → Res (Tok × St)
   sub : Option Sub
 
-def Level.down (l : Level) (d : Nat) : Sub where
+def Level.down (R : Rules) (l : Level) (d : Nat) : Sub where
   program closing t := do
-    let s ← Parser.parseProgram (lexerOf l.next) closing d ⟨t, []⟩
+    let s ← Parser.parseProgram (lexerOf R l.next) closing d ⟨t, []⟩
     return s.text
-  parts := parts l.sub
+  parts := parts R l.sub
 
-def level (ioLocations : Bool) : Nat → Level
-  | 0 => ⟨fun _ => next none ioLocations, none⟩
+def level (o : Options) : Nat → Level
+  | 0 => ⟨fun _ => next none o, none⟩
   | d + 1 =>
-    let l := level ioLocations d
-    let sub := some (l.down d)
-    ⟨fun k => if k ≤ d then l.next k else next sub ioLocations, sub⟩
+    let l := level o d
+    let sub := some (l.down o.edition.rules d)
+    ⟨fun k => if k ≤ d then l.next k else next sub o, sub⟩
 
-def lexer (ioLocations : Bool) : Lexer St := lexerOf fun d => (level ioLocations d).next d
+def lexer (o : Options) : Lexer St := lexerOf o.edition.rules fun d => (level o d).next d
 
 end Bytes
 
 open Bytes in
 /-- `shluau.parse`: `ok` if there is a program, or how it failed. -/
-def parse (ioLocations : Bool) (maxDepth : Nat) (text : Text) : Res Unit := do
-  let _ ← Parser.parseProgram (lexer ioLocations) false maxDepth ⟨text, []⟩
+def parse (o : Options) (maxDepth : Nat) (text : Text) : Res Unit := do
+  let _ ← Parser.parseProgram (lexer o) false maxDepth ⟨text, []⟩
   return ()
 
 end Shluau

@@ -795,6 +795,18 @@ theorem wordsLoop_complete {a b : σ} (h : Star (Word L) a b) (hf : Fol L (¬ ·
     simp only [hw, ite_true]
     exact ih hf n (by omega)
 
+omit hL hG hC hS in
+theorem seq_peek {a b : σ} (h : SequentialSep L a b) : ∃ t s, T L a t s := by
+  cases h with
+  | semi h _ => obtain ⟨t, h, _⟩ := h; exact ⟨t, _, h⟩
+  | newlines h => obtain ⟨_, t, h, _⟩ := h.first; exact ⟨t, _, h⟩
+
+omit hL hG hC hS in
+theorem words_peek {a b : σ} (h : Wordlist L a b) : ∃ t s, T L a t s ∧ t.isWord := by
+  induction h with
+  | one h => obtain ⟨t, h, hw⟩ := h; exact ⟨t, _, h, hw⟩
+  | more _ _ ih => exact ih
+
 theorem parseFor_complete {a z b : σ} (h : ForClause L G z b) (h0 : Reserved L "for" z a) :
     Cpl (parseFor L C d a) b := by
   have go : ∀ {z b : σ}, DoGroup L G z b → Fol L (· = .lit "do") z := by
@@ -837,12 +849,23 @@ theorem parseFor_complete {a z b : σ} (h : ForClause L G z b) (h0 : Reserved L 
     refine (readExpect hL k1 d).bind ?_
     obtain ⟨t, _, ht, rfl⟩ := go k2
     refine (read hL ht d).bind ?_
-    simp only [reduceCtorEq, ite_false]
+    simp only [reduceCtorEq, and_false, ite_false]
     refine skipNL_bind hL .none ⟨_, _, ht, by simp⟩ fun _ => ?_
     refine (read hL ht d).bind ?_
     simp only [Tok.lit.injEq, String.reduceEq, ite_false]
     exact parseDoGroup_complete hL hG hC hS k2
-  | sep k0 k1 k2 k3 =>
+  | linebreak hr k0 k1 k2 k3 =>
+    obtain rfl := hdet k0 h0
+    refine (readExpect hL k1 d).bind ?_
+    obtain ⟨t, _, ht, _⟩ := linebreak_peek k2 (go k3)
+    refine (read hL ht d).bind ?_
+    simp only [hr, Bool.false_eq_true, false_and, ite_false]
+    obtain ⟨u, _, hu, rfl⟩ := go k3
+    refine skipNL_bind hL k2 ⟨_, _, hu, by simp⟩ fun _ => ?_
+    refine (read hL hu d).bind ?_
+    simp only [Tok.lit.injEq, String.reduceEq, ite_false]
+    exact parseDoGroup_complete hL hG hC hS k3
+  | sep hr k0 k1 k2 k3 =>
     obtain rfl := hdet k0 h0
     refine (readExpect hL k1 d).bind ?_
     obtain ⟨u, _, hu, rfl⟩ := go k3
@@ -850,28 +873,31 @@ theorem parseFor_complete {a z b : σ} (h : ForClause L G z b) (h0 : Reserved L 
     | semi k2 k4 =>
       obtain ⟨t, ht, rfl⟩ := k2
       refine (read hL ht d).bind ?_
-      simp only [ite_true]
+      simp only [hr, true_and, ite_true]
       exact skipNL_bind hL k4 ⟨_, _, hu, by simp⟩ fun _ =>
         parseDoGroup_complete hL hG hC hS k3
     | newlines k2 =>
       obtain ⟨_, t, ht, rfl⟩ := k2.first
       refine (read hL ht d).bind ?_
-      simp only [reduceCtorEq, ite_false]
+      simp only [reduceCtorEq, and_false, ite_false]
       refine skipNL_bind hL (.some k2) ⟨_, _, hu, by simp⟩ fun _ => ?_
       refine (read hL hu d).bind ?_
       simp only [Tok.lit.injEq, String.reduceEq, ite_false]
       exact parseDoGroup_complete hL hG hC hS k3
-  | inEmpty k0 k1 k2 k3 k4 k5 =>
+  | inEmpty hr k0 k1 k2 k3 k4 k5 =>
     obtain rfl := hdet k0 h0
     refine (readExpect hL k1 d).bind ?_
     obtain ⟨t, _, ht, h⟩ := linebreak_peek k2 k3.fol
     refine (read hL ht d).bind ?_
     dsimp only
-    rw [ite_eq_right (by rintro rfl; simp at h)]
+    rw [ite_eq_right (by rintro ⟨_, rfl⟩; simp at h)]
     refine skipNL_bind hL k2 (k3.fol.imp fun _ e => by subst e; simp) fun _ => ?_
     obtain ⟨u, hu, rfl⟩ := k3
     refine (read hL hu d).bind ?_
     simp only [ite_true]
+    obtain ⟨w, _, hw⟩ := seq_peek k4
+    refine (readPeek hL hw d).bind ?_
+    simp only [hr, not_true, and_false, ite_false]
     exact afterIn .nil k4 k5
   | inWords k0 k1 k2 k3 kw k4 k5 =>
     obtain rfl := hdet k0 h0
@@ -879,19 +905,24 @@ theorem parseFor_complete {a z b : σ} (h : ForClause L G z b) (h0 : Reserved L 
     obtain ⟨t, _, ht, h⟩ := linebreak_peek k2 k3.fol
     refine (read hL ht d).bind ?_
     dsimp only
-    rw [ite_eq_right (by rintro rfl; simp at h)]
+    rw [ite_eq_right (by rintro ⟨_, rfl⟩; simp at h)]
     refine skipNL_bind hL k2 (k3.fol.imp fun _ e => by subst e; simp) fun _ => ?_
     obtain ⟨u, hu, rfl⟩ := k3
     refine (read hL hu d).bind ?_
     simp only [ite_true]
-    exact afterIn (star_of_words kw) k4 k5
+    have hs := star_of_words kw
+    obtain ⟨w, _, hw, hword⟩ := words_peek kw
+    refine (readPeek hL hw d).bind ?_
+    simp only [hword, not_true, false_and, ite_false]
+    exact afterIn hs k4 k5
 
 def PatStep (L : Lexer σ) (a c : σ) : Prop := ∃ b, O L .pipe a b ∧ Word L b c
 
 omit hL hG hC hS in
 theorem pattern_split {a b : σ} (h : PatternList L a b) :
     ∃ m, (Is L (fun t => t.isWord ∧ t ≠ .lit "esac") a m ∨
-      ∃ k, O L .lparen a k ∧ Word L k m) ∧ Star (PatStep L) m b := by
+      ∃ k, O L .lparen a k ∧
+        Is L (fun t => t.isWord ∧ (t = .lit "esac" → L.rules.parenthesizedEsac)) k m) ∧ Star (PatStep L) m b := by
   induction h with
   | one h => exact ⟨_, .inl h, .nil⟩
   | paren h1 h2 => exact ⟨_, .inr ⟨_, h1, h2⟩, .nil⟩
@@ -929,7 +960,7 @@ theorem caseItem_core {a b c m e : σ} (h1 : PatternList L a b) (h2 : O L .rpare
                    if t = .op .semiAnd ∨ t = .op .dsemi then
                      let (_, s) ← skipNL L d s'
                      return s
-                   else if t = .lit "esac" then
+                   else if L.rules.optionalLastTerminator ∧ t = .lit "esac" then
                      let (_, s) ← skipNL L d x
                      return s
                    else .syntaxError : Res σ).wp False (· = e) ∨ x ≠ m) :
@@ -945,7 +976,7 @@ theorem caseItem_core {a b c m e : σ} (h1 : PatternList L a b) (h2 : O L .rpare
                   if t = .op .semiAnd ∨ t = .op .dsemi then
                     let (_, s) ← skipNL L d s'
                     return s
-                  else if t = .lit "esac" then
+                  else if L.rules.optionalLastTerminator ∧ t = .lit "esac" then
                     let (_, s) ← skipNL L d s
                     return s
                   else .syntaxError : Res σ).wp False (· = e) := by
@@ -968,14 +999,19 @@ theorem caseItem_core {a b c m e : σ} (h1 : PatternList L a b) (h2 : O L .rpare
       refine Cpl.bind (a := m) ?_ h4
       refine skipNL_bind hL .none ⟨t, _, ht, hne⟩ fun _ => ?_
       exact listLoop_complete hL hG hC hS k2 k3 k4 hm _ (Nat.lt_succ_self _)
-  rcases hp with ⟨t, ht, hw, hne⟩ | ⟨k, ⟨t, ht, rfl⟩, hw⟩
+  rcases hp with ⟨t, ht, hw, hne⟩ | ⟨k, ⟨t, ht, rfl⟩, u, hu, hw, he⟩
   · refine (read hL ht d).bind ?_
     dsimp only
     rw [ite_eq_right (by rintro rfl; simp [Tok.isWord] at hw)]
     exact (readExpect hL ⟨t, ht, hw⟩ d).bind rest
   · refine (read hL ht d).bind ?_
     simp only [ite_true]
-    exact (readExpect hL hw d).bind rest
+    refine (readExpect hL ⟨u, hu, ?_⟩ d).bind rest
+    simp only [Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne]
+    refine ⟨hw, ?_⟩
+    by_cases h : u = .lit "esac"
+    · exact .inr (he h)
+    · exact .inl h
 
 theorem caseItem_complete {a b : σ} (h : CaseItem L G a b) (hf : Fol L (· ≠ .newline) b) :
     Cpl (parseCaseItem L C d a) b := by
@@ -984,7 +1020,7 @@ theorem caseItem_complete {a b : σ} (h : CaseItem L G a b) (hf : Fol L (· ≠ 
           if t = .op .semiAnd ∨ t = .op .dsemi then
             let (_, s) ← skipNL L d s'
             return s
-          else if t = .lit "esac" then
+          else if L.rules.optionalLastTerminator ∧ t = .lit "esac" then
             let (_, s) ← skipNL L d x
             return s
           else .syntaxError : Res σ).wp False (· = b) ∨ x ≠ m := by
@@ -1001,14 +1037,15 @@ theorem caseItem_complete {a b : σ} (h : CaseItem L G a b) (hf : Fol L (· ≠ 
   | body h1 h2 h3 h4 =>
     exact caseItem_core hL hG hC hS h1 h2 (.inr h3) (fin h4).1 (fin h4).2
 
-theorem caseItemNs_complete {a b c : σ} (h : CaseItemNs L G a b) (he : Reserved L "esac" b c) :
+theorem caseItemNs_complete {a b c : σ} (h : CaseItemNs L G a b)
+    (hr : L.rules.optionalLastTerminator) (he : Reserved L "esac" b c) :
     Cpl (parseCaseItem L C d a) b := by
   have hm : Fol L (·.endsList) b := he.fol.imp fun _ e => by subst e; decide
   have fin : ∀ x, (do let (t, s') ← L.next d b
                       if t = .op .semiAnd ∨ t = .op .dsemi then
                         let (_, s) ← skipNL L d s'
                         return s
-                      else if t = .lit "esac" then
+                      else if L.rules.optionalLastTerminator ∧ t = .lit "esac" then
                         let (_, s) ← skipNL L d x
                         return s
                       else .syntaxError : Res σ).wp False (· = b) ∨ x ≠ b := by
@@ -1018,7 +1055,7 @@ theorem caseItemNs_complete {a b c : σ} (h : CaseItemNs L G a b) (he : Reserved
       left
       obtain ⟨t, ht, rfl⟩ := he
       refine (read hL ht d).bind ?_
-      simp only [reduceCtorEq, or_self, ite_false, ite_true]
+      simp only [reduceCtorEq, or_self, ite_false, hr, true_and, ite_true]
       exact skipNL_bind hL .none ⟨_, _, ht, by simp⟩ fun _ => rfl
     · exact .inr hx
   cases h with
@@ -1052,7 +1089,8 @@ theorem cases_first {a b c d : σ} (h : Star (CaseItem L G) a b)
   | cons h _ => exact (caseItem_first h).imp fun _ h => h.2.2
 
 theorem caseLoop_complete {a b c e : σ} (h : Star (CaseItem L G) a b)
-    (h2 : b = c ∨ CaseItemNs L G b c) (h3 : Reserved L "esac" c e) (n : Nat)
+    (h2 : b = c ∨ (CaseItemNs L G b c ∧ L.rules.optionalLastTerminator))
+    (h3 : Reserved L "esac" c e) (n : Nat)
     (hn : L.size a < n) : Cpl (caseLoop L C d n a) e := by
   have last : ∀ {c n}, Reserved L "esac" c e → L.size c < n → Cpl (caseLoop L C d n c) e := by
     intro c n h hn
@@ -1061,20 +1099,20 @@ theorem caseLoop_complete {a b c e : σ} (h : Star (CaseItem L G) a b)
     exact (read hL ht d).bind (by simp)
   induction h generalizing n with
   | nil =>
-    rcases h2 with rfl | h2
+    rcases h2 with rfl | ⟨h2, hr⟩
     · exact last h3 hn
     · obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
       obtain ⟨t, _, ht, e1, e2, _⟩ := caseItemNs_first h2
       refine (read hL ht d).bind ?_
       simp only [e1, e2, ite_false]
-      exact (caseItemNs_complete hL hG hC hS h2 h3).bindS (parseCaseItem_sound hL hS _ ht e1)
+      exact (caseItemNs_complete hL hG hC hS h2 hr h3).bindS (parseCaseItem_sound hL hS _ ht e1)
         fun ⟨_, z⟩ => last h3 (by omega)
   | cons h hrest ih =>
     obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
     obtain ⟨t, _, ht, e1, e2, _⟩ := caseItem_first h
     refine (read hL ht d).bind ?_
     simp only [e1, e2, ite_false]
-    exact (caseItem_complete hL hG hC hS h (cases_first hrest h2 h3)).bindS
+    exact (caseItem_complete hL hG hC hS h (cases_first hrest (h2.imp_right (·.1)) h3)).bindS
       (parseCaseItem_sound hL hS _ ht e1) fun ⟨_, z⟩ => ih h2 n (by omega)
 
 theorem parseCase_complete {a z b : σ} (h : CaseClause L G z b) (h0 : Reserved L "case" z a) :
@@ -1082,23 +1120,23 @@ theorem parseCase_complete {a z b : σ} (h : CaseClause L G z b) (h0 : Reserved 
   have hdet : ∀ {x y : σ}, Reserved L "case" x y → Reserved L "case" x a → y = a :=
     fun ⟨_, h, _⟩ ⟨_, h', _⟩ => (T_det hL h h').2
   have core : ∀ {a b c e f g h i : σ}, Word L a b → Linebreak L b c → Reserved L "in" c e →
-      Linebreak L e f → Star (CaseItem L G) f g → (g = h ∨ CaseItemNs L G g h) →
+      Linebreak L e f → Star (CaseItem L G) f g → (g = h ∨ (CaseItemNs L G g h ∧ L.rules.optionalLastTerminator)) →
       Reserved L "esac" h i → Cpl (parseCase L C d a) i := by
     intro a b c e f g h i k1 k2 k3 k4 k5 k6 k7
     refine (readExpect hL k1 d).bind ?_
     refine skipNL_bind hL k2 (k3.fol.imp fun _ e => by subst e; simp) fun _ => ?_
     refine (readExpectEq hL k3 d).bind ?_
-    refine skipNL_bind hL k4 (cases_first k5 k6 k7) fun _ => ?_
+    refine skipNL_bind hL k4 (cases_first k5 (k6.imp_right (·.1)) k7) fun _ => ?_
     exact caseLoop_complete hL hG hC hS k5 k6 k7 _ (Nat.lt_succ_self _)
   cases h with
   | list k0 k1 k2 k3 k4 k5 k6 =>
     obtain rfl := hdet k0 h0
     exact core k1 k2 k3 k4 (star_of_cases k5) (.inl rfl) k6
-  | listNs k0 k1 k2 k3 k4 k5 k6 =>
+  | listNs hr k0 k1 k2 k3 k4 k5 k6 =>
     obtain rfl := hdet k0 h0
     cases k5 with
-    | one k5 => exact core k1 k2 k3 k4 .nil (.inr k5) k6
-    | more k5 k5' => exact core k1 k2 k3 k4 (star_of_cases k5) (.inr k5') k6
+    | one k5 => exact core k1 k2 k3 k4 .nil (.inr ⟨k5, hr⟩) k6
+    | more k5 k5' => exact core k1 k2 k3 k4 (star_of_cases k5) (.inr ⟨k5', hr⟩) k6
   | empty k0 k1 k2 k3 k4 k6 =>
     obtain rfl := hdet k0 h0
     exact core k1 k2 k3 k4 .nil (.inl rfl) k6

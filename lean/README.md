@@ -6,7 +6,8 @@ repository, then compares the model with the Luau parser.
 ## What is proved
 
 The theorems are in [`Shluau/Theorems.lean`](Shluau/Theorems.lean). They hold for
-every sequence of bytes, and use only Lean's three standard axioms.
+every sequence of bytes, in every edition of POSIX that the parser has a mode for,
+and use only Lean's three standard axioms.
 
 | Theorem | Meaning |
 | --- | --- |
@@ -35,8 +36,22 @@ production and rule by rule:
   of the yosh shell, which copies the grammar of the 2024 edition and sums up its
   rules. Everything matches.
 
-The official text itself was not at hand, so those three changes rest on the second
-copy alone.
+Those three changes rest on the second copy alone.
+
+Where the editions differ, a production has a condition on the rules of the edition,
+which are in `Edition.rules`. They come from:
+
+- 1992: the grammar in the Single UNIX Specification of 1997, and a draft of the
+  amendment P1003.2b, which says what it changes. The standard of 1992 itself is not
+  published online.
+- 2001 to 2004: the `for` and `case` productions of the 2004 edition. The rationale
+  names no change to the grammar in either corrigendum.
+- 2008 and 2013: the change of 2016 is defect 581, which was reported against 2008,
+  and the rationale lists it under Corrigendum 2. The grammar of these two editions
+  was not read.
+- 2016 and 2017: the `for` and `case` productions of the 2018 edition.
+
+These were read through a tool that summarizes web pages, not in full.
 
 `Grammar.lean` states one thing that is only in the rules. By rule 1, a reserved word
 is recognized where a command starts or where no other word can come next. So in
@@ -50,6 +65,7 @@ the tokens the prose asks for. That is covered by tests.
 ## What is not covered
 
 - Alias substitution.
+- The operands of `export` and `readonly`, which only differ in the syntax tree.
 - The syntax tree: that its nodes, values and spans are right. The theorems are about
   whether a script is accepted.
 - Errors raised by Luau itself. The model has no type errors, `nil` indexing, stack

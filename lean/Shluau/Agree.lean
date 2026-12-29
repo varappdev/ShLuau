@@ -17,7 +17,7 @@ macro "agree" : tactic => `(tactic| repeat' first
   | intro _
   | split)
 
-variable {σ : Type} {L L' : Lexer σ} (hsize : L.size = L'.size) (hnote : L.note = L'.note)
+variable {σ : Type} {L L' : Lexer σ} (hrules : L.rules = L'.rules) (hsize : L.size = L'.size) (hnote : L.note = L'.note)
   (hclear : L.clear = L'.clear) (hN : ∀ d d' s, (L.next d s).Agree (L'.next d' s))
 
 section
@@ -223,10 +223,11 @@ theorem wordsLoop_agree (d d' n : Nat) (s : σ) :
     · exact ih _
     · exact .refl _
 
+include hrules in
 theorem parseFor_agree (d d' : Nat) (s : σ) :
     (parseFor L C d s).Agree (parseFor L' C' d' s) := by
   unfold parseFor
-  rw [← hsize]
+  rw [← hsize, ← hrules]
   have dg := parseDoGroup_agree hsize hnote hN hC d d'
   refine .bind (expect_agree hN _ d d' _) fun s => ?_
   refine .bind (hN d d' s) fun ⟨t, s1⟩ => ?_
@@ -237,7 +238,10 @@ theorem parseFor_agree (d d' : Nat) (s : σ) :
   refine .bind (hN d d' s) fun ⟨t, s1⟩ => ?_
   dsimp only
   split
-  · refine .bind (wordsLoop_agree hN d d' _ _) fun s => ?_
+  · refine .bind (peek_agree hN d d' _) fun w => ?_
+    split
+    · exact .refl _
+    refine .bind (wordsLoop_agree hN d d' _ _) fun s => ?_
     refine .bind (hN d d' s) fun ⟨t, s1⟩ => ?_
     refine .bind (skipNL_agree hsize hN d d' _) fun ⟨_, s⟩ => ?_
     dsimp only
@@ -259,12 +263,13 @@ theorem patternLoop_agree (d d' n : Nat) (s : σ) :
     · exact .bind (expect_agree hN _ d d' _) ih
     · exact .refl _
 
+include hrules in
 theorem parseCaseItem_agree (d d' : Nat) (s : σ) :
     (parseCaseItem L C d s).Agree (parseCaseItem L' C' d' s) := by
   unfold parseCaseItem
-  rw [← hsize]
+  rw [← hsize, ← hrules]
   refine .bind (hN d d' s) fun ⟨t, s1⟩ => ?_
-  refine .bind (expect_agree hN _ d d' _) fun s => ?_
+  refine .bind (by split <;> exact expect_agree hN _ d d' _) fun s => ?_
   refine .bind (patternLoop_agree hN d d' _ _) fun s => ?_
   refine .bind (expect_agree hN _ d d' _) fun s => ?_
   refine .bind (skipNL_agree hsize hN d d' _) fun ⟨_, s⟩ => ?_
@@ -281,6 +286,7 @@ theorem parseCaseItem_agree (d d' : Nat) (s : σ) :
   · exact .bind (skipNL_agree hsize hN d d' _) fun _ => .refl _
   · exact .refl _
 
+include hrules in
 theorem caseLoop_agree (d d' n : Nat) (s : σ) :
     (caseLoop L C d n s).Agree (caseLoop L' C' d' n s) := by
   induction n generalizing s with
@@ -293,8 +299,9 @@ theorem caseLoop_agree (d d' n : Nat) (s : σ) :
     · exact .refl _
     split
     · exact .refl _
-    · exact .bind (parseCaseItem_agree hsize hnote hN hC d d' _) ih
+    · exact .bind (parseCaseItem_agree hrules hsize hnote hN hC d d' _) ih
 
+include hrules in
 theorem parseCase_agree (d d' : Nat) (s : σ) :
     (parseCase L C d s).Agree (parseCase L' C' d' s) := by
   unfold parseCase
@@ -303,8 +310,9 @@ theorem parseCase_agree (d d' : Nat) (s : σ) :
   refine .bind (skipNL_agree hsize hN d d' _) fun ⟨_, s⟩ => ?_
   refine .bind (expect_agree hN _ d d' _) fun s => ?_
   refine .bind (skipNL_agree hsize hN d d' _) fun ⟨_, s⟩ => ?_
-  exact caseLoop_agree hsize hnote hN hC ..
+  exact caseLoop_agree hrules hsize hnote hN hC ..
 
+include hrules in
 theorem compoundBody_agree (d d' : Nat) (t : Tok) (s : σ) :
     (compoundBody L C d t s).Agree (compoundBody L' C' d' t s) := by
   unfold compoundBody
@@ -319,9 +327,9 @@ theorem compoundBody_agree (d d' : Nat) (t : Tok) (s : σ) :
   split
   · exact .bind (pl _) fun _ => parseDoGroup_agree hsize hnote hN hC ..
   split
-  · exact parseFor_agree hsize hnote hN hC ..
+  · exact parseFor_agree hrules hsize hnote hN hC ..
   split
-  · exact parseCase_agree hsize hnote hN hC ..
+  · exact parseCase_agree hrules hsize hnote hN hC ..
   · exact .refl _
 
 include hclear in
@@ -356,7 +364,7 @@ theorem programLoop_agree (closing : Bool) (d d' n : Nat) (s : σ) :
 
 end
 
-include hsize hnote hN in
+include hrules hsize hnote hN in
 theorem parseCompound_agree (d d' : Nat) (s : σ) :
     (parseCompound L d s).Agree (parseCompound L' d' s) := by
   induction d generalizing d' s with
@@ -368,14 +376,14 @@ theorem parseCompound_agree (d d' : Nat) (s : σ) :
       unfold parseCompound
       rw [← hsize]
       refine .bind (hN _ _ s) fun ⟨t, s⟩ => ?_
-      refine .bind (compoundBody_agree hsize hnote hN (ih d') d d' t s) fun s => ?_
+      refine .bind (compoundBody_agree hrules hsize hnote hN (ih d') d d' t s) fun s => ?_
       exact parseRedirects_agree hnote hN ..
 
-include hsize hnote hclear hN in
+include hrules hsize hnote hclear hN in
 theorem parseProgram_agree (closing : Bool) (d d' : Nat) (s : σ) :
     (parseProgram L closing d s).Agree (parseProgram L' closing d' s) := by
   unfold parseProgram
   rw [← hsize]
-  exact programLoop_agree hsize hnote hclear hN (parseCompound_agree hsize hnote hN d d') ..
+  exact programLoop_agree hsize hnote hclear hN (parseCompound_agree hrules hsize hnote hN d d') ..
 
 end Shluau

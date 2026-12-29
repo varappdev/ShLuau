@@ -1,6 +1,7 @@
 --!strict
 -- The shell grammar (POSIX 2.10), as a recursive descent parser.
 
+local Editions = require("./editions")
 local Lexer = require("./lexer")
 local Source = require("./source")
 local types = require("./types")
@@ -14,6 +15,7 @@ export type Parser = {
 	src: Source,
 	lx: Lexer.Lexer,
 	options: types.Options,
+	rules: Editions.Rules,
 	token: Token?, -- the token after the cursor, once it has been read
 	previousStop: number, -- end of the last consumed token
 }
@@ -50,9 +52,8 @@ local Parser = {}
 
 local parseCommand: (p: Parser) -> types.Command
 
-local function parseProgram(src: Source, options: types.Options, opening: number?): types.Program
-	local p = Parser.new(src, options)
-	local start = src.pos
+local function parseProgram(p: Parser, opening: number?): types.Program
+	local start = p.src.pos
 	local body: { AndOr } = {}
 	local stop = start
 	while true do
@@ -63,17 +64,18 @@ local function parseProgram(src: Source, options: types.Options, opening: number
 		table.move(command, 1, #command, #body + 1, body)
 		stop = p.previousStop
 	end
-	return { kind = "Program", body = body, span = Source.span(src, start, stop) }
+	return { kind = "Program", body = body, span = Source.span(p.src, start, stop) }
 end
 
-function Parser.new(src: Source, options: types.Options): Parser
+function Parser.new(src: Source, options: types.Options, rules: Editions.Rules): Parser
 	local function parse(nested: Source, opening: number?): types.Program
-		return parseProgram(nested, options, opening)
+		return parseProgram(Parser.new(nested, options, rules), opening)
 	end
 	return {
 		src = src,
-		lx = Lexer.new(src, options.ioLocations == true, parse),
+		lx = Lexer.new(src, options.ioLocations == true, rules, parse),
 		options = options,
+		rules = rules,
 		token = nil,
 		previousStop = src.pos,
 	}
@@ -278,7 +280,7 @@ local function parseRedirect(p: Parser): types.Redirect
 	advance(p)
 
 	if operator == "<<" or operator == "<<-" then
-		local delimiter, quoted = Lexer.readDelimiter(p.src, token)
+		local delimiter, quoted = Lexer.readDelimiter(p.lx, token)
 		local span = spanFrom(p, first)
 		local document: types.HereDocument = {
 			kind = "HereDocument",
@@ -493,7 +495,7 @@ local function parseFor(p: Parser): types.CompoundCommand
 	advance(p)
 
 	local words: { Word }? = nil
-	if isOperator(peek(p), ";") then
+	if p.rules.forSemicolon and isOperator(peek(p), ";") then
 		advance(p)
 		skipNewlines(p)
 	else
@@ -503,6 +505,9 @@ local function parseFor(p: Parser): types.CompoundCommand
 			local list = {}
 			while peek(p).kind == "word" do
 				table.insert(list, toWord(p, advance(p)))
+			end
+			if #list == 0 and not p.rules.forEmptyList then
+				unexpected(p, peek(p), "a word after 'in'")
 			end
 			words = list
 			local separated = isOperator(peek(p), ";")
@@ -530,6 +535,9 @@ local function parseCaseItem(p: Parser): types.CaseItem
 	local first = peek(p)
 	if isOperator(first, "(") then
 		advance(p)
+		if not p.rules.parenthesizedEsac and isWord(peek(p), "esac") then
+			unexpected(p, peek(p), "a pattern")
+		end
 	end
 	local patterns = { expectWord(p, "a pattern") }
 	while isOperator(peek(p), "|") do
@@ -545,6 +553,8 @@ local function parseCaseItem(p: Parser): types.CaseItem
 	local fallthrough = isOperator(peek(p), ";&")
 	if fallthrough or isOperator(peek(p), ";;") then
 		advance(p)
+	elseif not p.rules.optionalLastTerminator then
+		unexpected(p, peek(p), "';;'")
 	elseif not isWord(peek(p), "esac") then
 		unexpected(p, peek(p), "';;' or 'esac'")
 	end
@@ -652,7 +662,8 @@ local function parseSimple(p: Parser): types.Command
 			end
 			if expectsUtility and token.value ~= "command" then
 				expectsUtility = false
-				isDeclaration = token.value == "export" or token.value == "readonly"
+				isDeclaration = p.rules.declarationUtilities
+					and (token.value == "export" or token.value == "readonly")
 			end
 			if #words == 1 and #assignments == 0 and #redirects == 0 and isOperator(peek(p), "(") then
 				return parseFunction(p, token)
