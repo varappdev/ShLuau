@@ -83,8 +83,8 @@ Where POSIX leaves a choice, or shells differ from it:
 - The contents of `$((...))` are kept as word parts. POSIX expands them before
   evaluating them, so the expression is only known at run time.
 - Nesting is limited to 150 levels.
-- In `{ (a) >f }`, the `}` closes the group, as the POSIX grammar allows. Some
-  shells need a `;` before it.
+- In `{ (a) >f }`, the `}` closes the group, by rule 1 of the POSIX grammar. `dash`
+  and `bash` need a `;` before it.
 
 ## Verification
 
