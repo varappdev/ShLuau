@@ -179,9 +179,7 @@ structure Lexer.Lawful {σ} (L : Lexer σ) : Prop where
   /-- An IO_NUMBER or IO_LOCATION is only read before a redirection operator. -/
   io_next : ∀ {d s s'}, L.next d s = .ok (.io, s') → ∀ {d' t s''},
     L.next d' s' = .ok (t, s'') → t.isRedirectOp
-  /-- The input can't end before the bodies of all here-documents, and reading a
-  newline reads them. -/
-  clear_eof : ∀ {d s s'}, L.next d s = .ok (.eof, s') → L.clear s
+  /-- Reading a newline reads the bodies of all here-documents. -/
   clear_newline : ∀ {d s s'}, L.next d s = .ok (.newline, s') → L.clear s'
 
 theorem Lexer.Lawful.agree {σ} {L : Lexer σ} (hL : L.Lawful) {d s r} (d' : Nat)

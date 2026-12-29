@@ -13,13 +13,13 @@ open Grammar Parser
 
 section
 variable {σ : Type} {L : Lexer σ} (hL : L.Lawful)
-include hL
 
 theorem accepts_iff_program (s : σ) : (∃ s', Accepts L false s s') ↔ Program L s := by
   constructor
-  · rintro ⟨c, b, h, _, he⟩; exact ⟨b, c, h, he⟩
-  · rintro ⟨b, c, h, t, ⟨d, ht⟩, rfl⟩
-    exact ⟨c, b, h, hL.clear_eof ht, _, ⟨d, ht⟩, rfl⟩
+  · rintro ⟨c, b, h, hc, he⟩; exact ⟨b, c, h, he, hc⟩
+  · rintro ⟨b, c, h, he, hc⟩; exact ⟨c, b, h, hc, he⟩
+
+include hL
 
 /-- With any lawful lexer, the parser decides the POSIX grammar: it never
 faults, accepts only programs, and calls only non-programs syntax errors. -/
@@ -31,10 +31,10 @@ theorem parser_correct (d : Nat) (s : σ) (hs : L.clear s) :
     | .fault => False := by
   have h := parseProgram_sound (closing := false) hL d s hs
   cases hp : parseProgram L false d s with
-  | ok c => rw [hp] at h; exact (accepts_iff_program hL s).mp ⟨c, h.1⟩
+  | ok c => rw [hp] at h; exact (accepts_iff_program s).mp ⟨c, h.1⟩
   | syntaxError =>
     intro hprog
-    obtain ⟨c, hc⟩ := (accepts_iff_program hL s).mpr hprog
+    obtain ⟨c, hc⟩ := (accepts_iff_program s).mpr hprog
     have := parseProgram_complete hL d hc
     rw [hp] at this; exact this
   | tooDeep => trivial

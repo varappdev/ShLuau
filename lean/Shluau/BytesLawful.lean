@@ -724,22 +724,6 @@ theorem next_newline (io : Bool) {s s' : St} (h : next sub io s = .ok (.newline,
   cases hx : parts sub .word (c :: r) <;> rw [hx] at h <;> simp [bind, Res.bind, pure] at h
   exact absurd h.1 word_not_io.1
 
-theorem next_eof (io : Bool) {s s' : St} (h : next sub io s = .ok (.eof, s')) :
-    s.pending = [] := by
-  unfold next at h
-  split at h
-  · split at h
-    · assumption
-    · simp at h
-  split at h
-  · cases hx : readHereDocuments sub s.pending _ <;> rw [hx] at h <;>
-      simp [bind, Res.bind, pure] at h
-  split at h
-  · simp at h
-  next c r _ _ _ _ =>
-  cases hx : parts sub .word (c :: r) <;> rw [hx] at h <;> simp [bind, Res.bind, pure] at h
-  exact absurd h.1 word_not_io.2
-
 theorem lawful_of (io : Bool) (f : Nat → Nat) (hs : ∀ d, GoodOpt (level io (f d)).sub) :
     (lexerOf fun d => next (level io (f d)).sub io).Lawful where
   noFault d s h := by have := next_wp (hs d) io s; rw [show next _ io s = .fault from h] at this; exact this
@@ -751,7 +735,6 @@ theorem lawful_of (io : Bool) (f : Nat → Nat) (hs : ∀ d, GoodOpt (level io (
   size_note _ _ _ := Nat.le_refl _
   agrees d d' s := next_agree (level_agree io _ _) io s
   io_next h _ _ _ h2 := next_io io h h2
-  clear_eof h := by simpa [lexerOf] using next_eof io h
   clear_newline h := by simpa [lexerOf] using next_newline io h
 
 theorem level_good (io : Bool) (d : Nat) : GoodOpt (level io d).sub := by

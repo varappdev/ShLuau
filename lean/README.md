@@ -65,5 +65,6 @@ In `Shluau`, except for the last:
 - `Basic.lean`: outcomes, tokens, and what the proofs need from a lexer.
 - `Grammar.lean`: the specification.
 - `Parser.lean`, `Bytes.lean`: the model.
+- `Examples.lean`: what the lexer makes of some words.
 - `Sound.lean`, `Complete.lean`, `Agree.lean`, `BytesLawful.lean`: the proofs.
 - `Check.lean`: the program that `tests/model.sh` runs.
