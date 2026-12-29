@@ -357,8 +357,14 @@ local function readParenthesized(lx: Lexer, start: number): WordPart
 	local ok, result = pcall(readArithmetic, lx, start)
 	if ok and result then
 		return result
+	elseif not ok and Source.isTooDeep(result) then
+		return error(result, 0)
 	end
 
+	if src.text ~= snapshot.text then
+		-- An alias was replaced, so the positions found since are not valid.
+		table.clear(src.notArithmetic)
+	end
 	src.depth = depth
 	Source.restore(src, snapshot)
 	src.notArithmetic[key] = true
@@ -369,7 +375,7 @@ local function readParenthesized(lx: Lexer, start: number): WordPart
 	if substitutionOk then
 		return substitution
 	end
-	return error(result, 0)
+	return error(if Source.isTooDeep(substitution) then substitution else result, 0)
 end
 
 -- Reads an expansion with the cursor on `$`. Returns nil, with the cursor after

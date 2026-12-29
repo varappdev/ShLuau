@@ -589,7 +589,7 @@ local COMPOUND: { [string]: (p: Parser) -> types.CompoundCommand } = {
 local function parseCompound(p: Parser): types.CompoundCommand?
 	local token = peekCommandWord(p, true)
 	local parse = COMPOUND[token.value]
-	if not parse then
+	if not parse or token.kind == "location" then -- the value of `{if}>` is `if`
 		return nil
 	end
 	Source.enter(p.src, token.start)

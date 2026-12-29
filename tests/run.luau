@@ -54,6 +54,7 @@ parses("2>f 10>&- a2>f", "a2 (2> f) (10>& -) (> f)")
 parses("a <b >|c >>d <&3 <>e 2 >f", "a 2 (< b) (>| c) (>> d) (<& 3) (<> e) (> f)")
 parses("echo {fd}>f", "echo {fd} (> f)")
 parses("echo {fd}>f", "echo ({fd}> f)", { ioLocations = true })
+parses("{if}>f a", "a ({if}> f)", { ioLocations = true })
 fails("a > ;", "1:5: expected a word after '>' but found ';'")
 
 -- Simple commands
@@ -160,10 +161,18 @@ parses("A=1 >f ll", "(= A 1) q (> f)", { aliases = { ll = "q" } })
 parses("$(ll) `ll`", "[(cmd z)] [(bq z)]", { aliases = { ll = "z" } })
 parses("e\nif e\na; then b; fi", "(if (a => b))", { aliases = { e = "" } })
 
+parses(
+	"$(( '$(a; $((x) ) )' $((1+2)) ) )",
+	"[(cmd (subshell [(sq \"$(a; $((x) ) )\")] [(arith \"1+2\")]))]",
+	{ aliases = { a = string.rep("b", 12) } }
+)
+
 -- Nesting
 parses(string.rep("$((", 100) .. "1" .. string.rep("))", 100), "[" .. string.rep("(arith ", 100) .. '"1"' .. string.rep(")", 100) .. "]")
 fails(string.rep("(", 9999), "1:151: nesting is too deep")
 fails(string.rep("$((", 9999), "1:451: nesting is too deep")
+fails("$(( '" .. string.rep("$(", 150) .. string.rep(")", 150) .. "' ))", "1:304: nesting is too deep")
+fails("$((" .. string.rep("(", 150) .. "'${'", "1:152: nesting is too deep")
 
 local function parse(source: string, options: shluau.Options?): shluau.Program
 	local program, err = shluau.parse(source, options)

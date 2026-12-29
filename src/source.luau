@@ -39,6 +39,7 @@ export type Snapshot = { text: string, pos: number, outer: { AliasSegment }, inn
 
 -- Bounded because each level uses several native stack frames.
 local MAX_DEPTH = 150
+local TOO_DEEP = "nesting is too deep"
 
 local Source = {}
 
@@ -140,8 +141,14 @@ end
 function Source.enter(src: Source, pos: number)
 	src.depth += 1
 	if src.depth > MAX_DEPTH then
-		Source.fail(src, "nesting is too deep", pos)
+		Source.fail(src, TOO_DEEP, pos)
 	end
+end
+
+-- Whether a caught error says that the nesting limit was reached. Then it is not
+-- known whether the source is valid, so no other way to read it may be tried.
+function Source.isTooDeep(err: any): boolean
+	return type(err) == "table" and err.message == TOO_DEEP
 end
 
 function Source.leave(src: Source)
