@@ -157,7 +157,7 @@ def opensCompound : Tok → Bool
 end Tok
 
 /-- `Rules` in editions.luau: what the syntax of an edition of POSIX has. Without
-`declarationUtilities`, which only changes the syntax tree. -/
+`declarationUtilities` and `escapedOpeningBrace`, which only change the syntax tree. -/
 structure Rules where
   /-- `$'...'` -/
   dollarSingleQuotes : Bool

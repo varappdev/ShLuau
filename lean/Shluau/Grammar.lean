@@ -7,7 +7,8 @@ standard. Every relation has the name of the production it transcribes, and
 recursive productions recurse on the same side as in the standard.
 
 It is the grammar of POSIX.1-2024. Where an older edition differs, a production has
-a condition on `L.rules`; see `Edition.rules` for what each edition has.
+a condition on `L.rules`; see `Edition.rules` for what each edition has. The misprint in
+`else_part` before 2013 is not reproduced; see the README.
 
 `X s s'` means that an `X` can be read from state `s`, leaving state `s'`. The
 parameter `C` stands for `compound_command` in the productions below it, and is

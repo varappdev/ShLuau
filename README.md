@@ -82,19 +82,29 @@ so asking for one of them raises an error.
 | `"2013"` | 1003.1-2008 with Corrigendum 1 | as 2001 |
 | `"2016"` | 1003.1-2008 with Corrigendum 2 | `for x; do` |
 | `"2017"` | IEEE Std 1003.1-2017, also called the 2018 edition | as 2016 |
-| `"2024"` | IEEE Std 1003.1-2024 (Issue 8) | `$'...'`, `;&`, `(esac)` as a pattern, and operands of `export` and `readonly` read as assignments |
+| `"2024"` | IEEE Std 1003.1-2024 (Issue 8) | `$'...'`, `;&`, `(esac)` as a pattern, and operands of `export` and `readonly` read as assignments; `\{` no longer stands for `{` in `"${x-\{}"` |
 
 Each edition also has the syntax of the ones before it. The parser rejects what the
-grammar of an edition doesn't have, even where shells of the time accepted it. In
-editions before 2024, `$'a'` is a `$` followed by a quoted `a`, which POSIX left
-unspecified.
+grammar of an edition doesn't have, even where shells of the time accepted it. For
+example, the text of 1992 calls the last `;;` optional, but its grammar requires it,
+and the standard says that the grammar takes precedence.
 
-The syntax of 1992 is taken from two later documents, because the standard itself is
-not published online: the
+There are three exceptions:
+
+- Before 2013, the grammar allows no commands after `elif ...; then`, which is a
+  misprint. `elif` works in every mode.
+- Before 2024, quotes inside `"${...}"` must come in pairs. The parser doesn't check
+  this.
+- Before 2024, `$'a'` is unspecified. It is parsed as a `$` followed by a quoted `a`.
+
+The modes were compared with the published text of the 2004, 2008, 2013, 2016, 2018
+and 2024 editions. The editions of 2001 and 2002 are only online as part of the one of
+2004, which names no change to the syntax since 2001. The standard of 1992 is not
+online, so its mode follows two other documents: the
 [Single UNIX Specification of 1997](https://pubs.opengroup.org/onlinepubs/7908799/xcu/chap2.html),
 which contains its grammar, and a
 [draft of its amendment](https://www.open-std.org/jtc1/sc22/open/n2972.pdf), which
-says what it changes.
+quotes what it changes.
 
 ## Conformance
 
