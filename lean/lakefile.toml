@@ -1,0 +1,9 @@
+name = "shluau"
+defaultTargets = ["Shluau", "check"]
+
+[[lean_lib]]
+name = "Shluau"
+
+[[lean_exe]]
+name = "check"
+root = "Check"
