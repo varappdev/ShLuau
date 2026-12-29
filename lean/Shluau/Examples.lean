@@ -11,7 +11,7 @@ open Bytes
 
 /-- The first token of a text. -/
 def firstToken (text : String) (ioLocations := false) : Option Tok :=
-  match (lexer ioLocations).next 9 ⟨text.toUTF8.toList, []⟩ with
+  match (lexer { ioLocations }).next 9 ⟨text.toUTF8.toList, []⟩ with
   | .ok (t, _) => some t
   | _ => none
 
@@ -48,10 +48,31 @@ def isIo (text : String) (ioLocations := false) : Bool :=
 
 -- Here-documents are read in order, end at their delimiter without its quotes, and
 -- must all be there.
-#guard parse false 9 "a <<E <<'F'\nF\nE\n$(\nF\n".toUTF8.toList == .ok ()
-#guard parse false 9 "a <<E <<F\nF\n".toUTF8.toList == .syntaxError
-#guard parse false 9 "a <<E".toUTF8.toList == .syntaxError
-#guard parse false 9 "a <<E\n".toUTF8.toList == .syntaxError
-#guard parse false 9 "$(a <<E)\nE\n".toUTF8.toList == .syntaxError
+#guard parse {} 9 "a <<E <<'F'\nF\nE\n$(\nF\n".toUTF8.toList == .ok ()
+#guard parse {} 9 "a <<E <<F\nF\n".toUTF8.toList == .syntaxError
+#guard parse {} 9 "a <<E".toUTF8.toList == .syntaxError
+#guard parse {} 9 "a <<E\n".toUTF8.toList == .syntaxError
+#guard parse {} 9 "$(a <<E)\nE\n".toUTF8.toList == .syntaxError
+
+/-! ## Editions
+
+Which editions accept a script. -/
+
+def Edition.all : List Edition :=
+  [.y1992, .y2001, .y2002, .y2004, .y2008, .y2013, .y2016, .y2017, .y2024]
+
+def acceptedBy (text : String) : List Edition :=
+  Edition.all.filter fun edition => parse { edition } 9 text.toUTF8.toList == .ok ()
+
+#guard acceptedBy "for x in a; do b; done; case x in (a|esac) b;; esac" == Edition.all
+#guard acceptedBy "for x\ndo b; done" == Edition.all
+#guard acceptedBy "for x in; do b; done" == Edition.all.drop 1
+#guard acceptedBy "case x in a) b; esac" == Edition.all.drop 1
+#guard acceptedBy "for x; do b; done" == [.y2016, .y2017, .y2024]
+#guard acceptedBy "case x in (esac) b;; esac" == [.y2024]
+#guard acceptedBy "case x in a) b ;& esac" == [.y2024]
+#guard acceptedBy "a $'\\''" == [.y2024]
+#guard acceptedBy "a <<$'E'\nE\n" == [.y2024]
+#guard acceptedBy "a <<$'E'\n$E\n" == Edition.all.dropLast
 
 end Shluau

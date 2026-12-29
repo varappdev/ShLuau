@@ -193,8 +193,8 @@ theorem skipBlanks_head (t : Text) : ∀ {c r}, skipBlanks t = c :: r →
     intro c' r' h2; cases h2
     exact ⟨fun h => hc (.inl h), fun h => hc (.inr h), cont _ _ _ h⟩
 
-theorem munch_le (o : Op) (t : Text) : (munch o t).2.length ≤ t.length := by
-  induction o, t using munch.induct with
+theorem munch_le (R : Rules) (o : Op) (t : Text) : (munch R o t).2.length ≤ t.length := by
+  induction o, t using munch.induct R with
   | case1 o t h => rw [munch]; split <;> simp_all
   | case2 o t c r h hlt o' ho ih =>
     rw [munch]; split
@@ -205,14 +205,14 @@ theorem munch_le (o : Op) (t : Text) : (munch o t).2.length ≤ t.length := by
     · simp
     next h' => rw [h] at h'; cases h'; simp only [ho, List.length_cons]; omega
 
-theorem munch_redirect (o : Op) (t : Text) (ho : Tok.redirectOps.contains o) :
-    Tok.redirectOps.contains (munch o t).1 := by
-  have ext : ∀ {o o' c}, Tok.redirectOps.contains o → extendOp o c = some o' →
+theorem munch_redirect (R : Rules) (o : Op) (t : Text) (ho : Tok.redirectOps.contains o) :
+    Tok.redirectOps.contains (munch R o t).1 := by
+  have ext : ∀ {o o' c}, Tok.redirectOps.contains o → extendOp R o c = some o' →
       Tok.redirectOps.contains o' := by
     intro o o' c h h'
     cases o <;> simp only [extendOp] at h' <;> (repeat' split at h') <;>
       simp at h' <;> subst h' <;> first | decide | (revert h; decide)
-  induction o, t using munch.induct with
+  induction o, t using munch.induct R with
   | case1 o t h => rw [munch]; split <;> simp_all
   | case2 o t c r h hlt o' ho' ih =>
     rw [munch]; split
@@ -302,11 +302,11 @@ theorem readBraced_wp {sb : Sub} (hs : sb.Good) (q : Bool) (t : Text) :
   · next h4 => have := afterCloseBrace_lt h4; simp only [Res.wp_pure]; omega
   · trivial
 
-variable {sub : Option Sub} (hs : GoodOpt sub)
+variable {R : Rules} {sub : Option Sub} (hs : GoodOpt sub)
 include hs
 
 theorem readDollar_wp (q : Bool) (t : Text) :
-    (readDollar sub q t).wp True fun o => ∀ r, o = some r → r.length ≤ t.length := by
+    (readDollar R sub q t).wp True fun o => ∀ r, o = some r → r.length ≤ t.length := by
   unfold readDollar
   split
   · simp
@@ -347,7 +347,7 @@ theorem readBackquoted_wp (m : Mode) (t : Text) :
 theorem readParts_wp {double : Text → Res Text} {mode : Mode}
     (hd : mode = .double ∨ ∀ t, (double t).wp True fun r => r.length ≤ t.length)
     (n parens : Nat) (lit : Option Text) (assign : Bool) (t : Text) (hn : t.length < n) :
-    (readParts sub double mode n parens lit assign t).wp True fun p =>
+    (readParts R sub double mode n parens lit assign t).wp True fun p =>
       p.rest.length ≤ t.length ∧
       ∀ c r, skipContinuations t = c :: r → ends mode parens c = false →
         p.rest.length < t.length := by
@@ -362,7 +362,7 @@ theorem readParts_wp {double : Text → Res Text} {mode : Mode}
     next c r hc =>
     have hlt := cont_cons hc
     have go : ∀ (x : Text) parens' lit assign, x.length ≤ r.length →
-        (readParts sub double mode n parens' lit assign x).wp True fun p =>
+        (readParts R sub double mode n parens' lit assign x).wp True fun p =>
           p.rest.length ≤ t.length ∧ ∀ c r, skipContinuations t = c :: r →
             ends mode parens c = false → p.rest.length < t.length := by
       intro x p l a hx
@@ -401,7 +401,7 @@ theorem readParts_wp {double : Text → Res Text} {mode : Mode}
     · exact go _ _ _ _ (Nat.le_refl _)
 
 theorem readDoubleQuoted_wp (t : Text) :
-    (readDoubleQuoted sub t).wp True fun r => r.length ≤ t.length := by
+    (readDoubleQuoted R sub t).wp True fun r => r.length ≤ t.length := by
   unfold readDoubleQuoted
   simp only [Res.wp_bind]
   refine Res.wp_mono (readParts_wp hs (.inl rfl) _ _ _ _ _ (Nat.lt_succ_self _)) fun p hp => ?_
@@ -409,13 +409,13 @@ theorem readDoubleQuoted_wp (t : Text) :
   · trivial
   · next h => have := cont_cons h; have := hp.1; simp only [Res.wp_pure]; omega
 
-theorem parts_wp (m : Mode) (t : Text) : (parts sub m t).wp True fun p =>
+theorem parts_wp (m : Mode) (t : Text) : (parts R sub m t).wp True fun p =>
     p.rest.length ≤ t.length ∧
       ∀ c r, skipContinuations t = c :: r → ends m 0 c = false → p.rest.length < t.length :=
   readParts_wp hs (.inr (readDoubleQuoted_wp hs)) _ _ _ _ _ (Nat.lt_succ_self _)
 
 theorem readHereDocuments_wp (docs : List Pending) (t : Text) :
-    (readHereDocuments sub docs t).wp True fun r => r.length ≤ t.length := by
+    (readHereDocuments R sub docs t).wp True fun r => r.length ≤ t.length := by
   induction docs generalizing t with
   | nil => exact Nat.le_refl _
   | cons doc docs ih =>
@@ -424,7 +424,7 @@ theorem readHereDocuments_wp (docs : List Pending) (t : Text) :
     · trivial
     next body r h =>
     have := hereDocument_le h
-    have k : (readHereDocuments sub docs r).wp True fun r' => r'.length ≤ t.length :=
+    have k : (readHereDocuments R sub docs r).wp True fun r' => r'.length ≤ t.length :=
       Res.wp_mono (ih r) fun _ h => by dsimp only at this; omega
     split
     · simp only [Res.wp_bind]
@@ -441,7 +441,7 @@ theorem firstOp_of_delimiter : ∀ c : UInt8, isDelimiter c → c ≠ 32 → c �
   obtain ⟨x, hx, rfl⟩ := h
   revert x; decide
 
-theorem next_wp (io : Bool) (s : St) : (next sub io s).wp True fun r =>
+theorem next_wp (io : Options) (s : St) : (next sub io s).wp True fun r =>
     r.2.text.length ≤ s.text.length ∧ (r.1 ≠ .eof → r.2.text.length < s.text.length) := by
   have hb := skipBlanks_le s.text
   unfold next
@@ -459,7 +459,7 @@ theorem next_wp (io : Bool) (s : St) : (next sub io s).wp True fun r =>
   next h10 =>
   split
   · next o ho =>
-    have := munch_le o r
+    have := munch_le io.edition.rules o r
     simp only [Res.wp_ok]; exact ⟨by omega, fun _ => by omega⟩
   · next ho =>
     simp only [Res.wp_bind]
@@ -517,7 +517,7 @@ variable (ha : SubAgree sub sub')
 include ha
 
 theorem readDollar_agree (q : Bool) (t : Text) :
-    (readDollar sub q t).Agree (readDollar sub' q t) := by
+    (readDollar R sub q t).Agree (readDollar R sub' q t) := by
   unfold readDollar
   split
   · exact .refl _
@@ -549,8 +549,8 @@ theorem readBackquoted_agree (m : Mode) (t : Text) :
 theorem readParts_agree {double double' : Text → Res Text}
     (hd : ∀ t, (double t).Agree (double' t)) (m : Mode) (n parens : Nat) (lit : Option Text)
     (assign : Bool) (t : Text) :
-    (readParts sub double m n parens lit assign t).Agree
-      (readParts sub' double' m n parens lit assign t) := by
+    (readParts R sub double m n parens lit assign t).Agree
+      (readParts R sub' double' m n parens lit assign t) := by
   induction n generalizing parens lit assign t with
   | zero => exact .refl _
   | succ n ih =>
@@ -578,14 +578,14 @@ theorem readParts_agree {double double' : Text → Res Text}
       split <;> exact ih ..
     · exact ih ..
 
-theorem parts_agree (m : Mode) (t : Text) : (parts sub m t).Agree (parts sub' m t) := by
+theorem parts_agree (m : Mode) (t : Text) : (parts R sub m t).Agree (parts R sub' m t) := by
   refine readParts_agree ha (fun t => ?_) ..
   unfold readDoubleQuoted
   exact .bind (readParts_agree ha (fun _ => .refl _) ..) fun _ => .refl _
 
-theorem next_agree (io : Bool) (s : St) : (next sub io s).Agree (next sub' io s) := by
+theorem next_agree (io : Options) (s : St) : (next sub io s).Agree (next sub' io s) := by
   have hdocs : ∀ docs t,
-      (readHereDocuments sub docs t).Agree (readHereDocuments sub' docs t) := by
+      (readHereDocuments io.edition.rules sub docs t).Agree (readHereDocuments io.edition.rules sub' docs t) := by
     intro docs
     induction docs with
     | nil => intro t; exact .refl _
@@ -610,7 +610,7 @@ theorem next_agree (io : Bool) (s : St) : (next sub io s).Agree (next sub' io s)
 
 omit ha
 
-theorem level_next (io : Bool) (d k : Nat) :
+theorem level_next (io : Options) (d k : Nat) :
     (level io d).next k = next (level io (min k d)).sub io := by
   induction d with
   | zero => simp [level]
@@ -621,7 +621,7 @@ theorem level_next (io : Bool) (d k : Nat) :
     · rw [show min k (d + 1) = d + 1 by omega]
       simp [level, h]
 
-theorem level_agree (io : Bool) (d d' : Nat) : SubAgree (level io d).sub (level io d').sub := by
+theorem level_agree (io : Options) (d d' : Nat) : SubAgree (level io d).sub (level io d').sub := by
   suffices ∀ n d d', d ≤ n → SubAgree (level io d).sub (level io d').sub from this d d d' (Nat.le_refl _)
   intro n
   induction n with
@@ -640,13 +640,13 @@ theorem level_agree (io : Bool) (d d' : Nat) : SubAgree (level io d).sub (level 
         simp only [level, Option.some.injEq] at h1 h2
         subst h1 h2
         refine ⟨fun c t => ?_, fun m t => parts_agree (ih d d' (by omega)) m t⟩
-        refine .bind (parseProgram_agree (L := lexerOf (level io d).next)
-          (L' := lexerOf (level io d').next) rfl rfl rfl (fun k k' s => ?_) c d d' _) fun _ => .refl _
+        refine .bind (parseProgram_agree (L := lexerOf io.edition.rules (level io d).next)
+          (L' := lexerOf io.edition.rules (level io d').next) rfl rfl rfl rfl (fun k k' s => ?_) c d d' _) fun _ => .refl _
         change ((level io d).next k s).Agree ((level io d').next k' s)
         rw [level_next, level_next]
         exact next_agree (ih _ _ (by omega)) io s
 
-theorem io_token {io : Bool} {t : Text} {p : Parts} (h : wordToken io t p = .io) :
+theorem io_token {io : Options} {t : Text} {p : Parts} (h : wordToken io t p = .io) :
     ∃ c r, skipContinuations p.rest = c :: r ∧ (c = ch '<' ∨ c = ch '>') := by
   unfold wordToken at h
   dsimp only at h
@@ -659,7 +659,7 @@ theorem io_token {io : Bool} {t : Text} {p : Parts} (h : wordToken io t p = .io)
     · simp at h
   · simp at h
 
-theorem word_not_io {io : Bool} {t : Text} {p : Parts} :
+theorem word_not_io {io : Options} {t : Text} {p : Parts} :
     wordToken io t p ≠ .newline ∧ wordToken io t p ≠ .eof := by
   unfold wordToken
   dsimp only
@@ -667,19 +667,19 @@ theorem word_not_io {io : Bool} {t : Text} {p : Parts} :
   · simp
   · split <;> split <;> simp
 
-theorem next_io (io : Bool) {s s' : St} (h : next sub io s = .ok (.io, s')) :
+theorem next_io (io : Options) {s s' : St} (h : next sub io s = .ok (.io, s')) :
     ∀ {t s''}, next sub' io s' = .ok (t, s'') → t.isRedirectOp := by
   intro t s'' h2
   unfold next at h
   split at h
   · split at h <;> simp at h
   split at h
-  · cases hx : readHereDocuments sub s.pending _ <;> rw [hx] at h <;>
+  · cases hx : readHereDocuments io.edition.rules sub s.pending _ <;> rw [hx] at h <;>
       simp [bind, Res.bind, pure] at h
   split at h
   · simp at h
   next c r _ _ _ _ =>
-  cases hx : parts sub .word (c :: r) with
+  cases hx : parts io.edition.rules sub .word (c :: r) with
   | ok p =>
     rw [hx] at h
     simp only [bind, Res.bind, pure, Res.ok.injEq, Prod.mk.injEq] at h
@@ -702,30 +702,30 @@ theorem next_io (io : Bool) {s s' : St} (h : next sub io s = .ok (.io, s')) :
     · rw [show firstOp (ch '<') = some .less by decide] at h2
       simp only [Res.ok.injEq, Prod.mk.injEq] at h2
       obtain ⟨rfl, _⟩ := h2
-      exact munch_redirect .less r' (by decide)
+      exact munch_redirect _ .less r' (by decide)
     · rw [show firstOp (ch '>') = some .great by decide] at h2
       simp only [Res.ok.injEq, Prod.mk.injEq] at h2
       obtain ⟨rfl, _⟩ := h2
-      exact munch_redirect .great r' (by decide)
+      exact munch_redirect _ .great r' (by decide)
   | _ => rw [hx] at h; simp [bind, Res.bind] at h
 
-theorem next_newline (io : Bool) {s s' : St} (h : next sub io s = .ok (.newline, s')) :
+theorem next_newline (io : Options) {s s' : St} (h : next sub io s = .ok (.newline, s')) :
     s'.pending = [] := by
   unfold next at h
   split at h
   · split at h <;> simp at h
   split at h
-  · cases hx : readHereDocuments sub s.pending _ <;> rw [hx] at h <;>
+  · cases hx : readHereDocuments io.edition.rules sub s.pending _ <;> rw [hx] at h <;>
       simp [bind, Res.bind, pure] at h
     rw [← h]
   split at h
   · simp at h
   next c r _ _ _ _ =>
-  cases hx : parts sub .word (c :: r) <;> rw [hx] at h <;> simp [bind, Res.bind, pure] at h
+  cases hx : parts io.edition.rules sub .word (c :: r) <;> rw [hx] at h <;> simp [bind, Res.bind, pure] at h
   exact absurd h.1 word_not_io.1
 
-theorem lawful_of (io : Bool) (f : Nat → Nat) (hs : ∀ d, GoodOpt (level io (f d)).sub) :
-    (lexerOf fun d => next (level io (f d)).sub io).Lawful where
+theorem lawful_of (io : Options) (f : Nat → Nat) (hs : ∀ d, GoodOpt (level io (f d)).sub) :
+    (lexerOf io.edition.rules fun d => next (level io (f d)).sub io).Lawful where
   noFault d s h := by have := next_wp (hs d) io s; rw [show next _ io s = .fault from h] at this; exact this
   size_le {d s t s'} h := by
     have := next_wp (hs d) io s; rw [show next _ io s = .ok (t, s') from h] at this; exact this.1
@@ -737,7 +737,7 @@ theorem lawful_of (io : Bool) (f : Nat → Nat) (hs : ∀ d, GoodOpt (level io (
   io_next h _ _ _ h2 := next_io io h h2
   clear_newline h := by simpa [lexerOf] using next_newline io h
 
-theorem level_good (io : Bool) (d : Nat) : GoodOpt (level io d).sub := by
+theorem level_good (io : Options) (d : Nat) : GoodOpt (level io d).sub := by
   suffices ∀ n d, d ≤ n → GoodOpt (level io d).sub from this d d (Nat.le_refl _)
   intro n
   induction n with
@@ -761,7 +761,7 @@ theorem level_good (io : Bool) (d : Nat) : GoodOpt (level io d).sub := by
       · intro m t
         exact Res.wp_mono (parts_wp (ih d (by omega)) m t) fun _ h => h.1
 
-theorem lexer_lawful (io : Bool) : (lexer io).Lawful := by
+theorem lexer_lawful (io : Options) : (lexer io).Lawful := by
   have h := lawful_of io id fun d => level_good io d
   have e : (fun d => (level io d).next d) = fun d => next (level io (id d)).sub io := by
     funext d; rw [level_next]; simp

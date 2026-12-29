@@ -1,6 +1,7 @@
 --!strict
 -- shluau: a parser for the POSIX shell command language.
 
+local Editions = require("@self/editions")
 local Parser = require("@self/parser")
 local Source = require("@self/source")
 local types = require("@self/types")
@@ -8,6 +9,7 @@ local types = require("@self/types")
 export type Position = types.Position
 export type Span = types.Span
 export type ParseError = types.ParseError
+export type Edition = types.Edition
 export type Options = types.Options
 export type Literal = types.Literal
 export type Escaped = types.Escaped
@@ -60,15 +62,21 @@ local function catch(ok: boolean, result: any?): (any, ParseError?)
 	return error(result, 0) -- a bug, not a syntax error
 end
 
+-- An unknown edition is a mistake of the caller, so it is raised, not returned.
+local function rulesOf(options: Options?): Editions.Rules
+	return Editions.rules(if options then options.edition else nil)
+end
+
 -- Parses a whole script. Returns the program, or nil and an error.
 function shluau.parse(source: string, options: Options?): (Program?, ParseError?)
-	return catch(pcall(Parser.parseProgram, Source.new(source), options or {} :: Options, nil))
+	local parser = Parser.new(Source.new(source), options or {}, rulesOf(options))
+	return catch(pcall(Parser.parseProgram, parser, nil))
 end
 
 -- Parses a script one complete command at a time, as a shell does when it runs
 -- one: nothing after a command is looked at until the next one is asked for.
 function shluau.reader(source: string, options: Options?): Reader
-	local parser = Parser.new(Source.new(source), options or {})
+	local parser = Parser.new(Source.new(source), options or {}, rulesOf(options))
 	return {
 		next = function()
 			return catch(pcall(Parser.nextCommand, parser, nil))

@@ -167,6 +167,42 @@ parses(
 	{ aliases = { a = string.rep("b", 12) } }
 )
 
+-- Editions. Each source has its result in the editions of the given years.
+local EDITIONS: { shluau.Edition } = { "1992", "2001", "2002", "2004", "2008", "2013", "2016", "2017", "2024" }
+
+local function since(year: string, source: string, before: string, after: string)
+	for _, edition in EDITIONS do
+		parses(source, if edition < year then before else after, { edition = edition })
+	end
+end
+
+local function always(source: string, expected: string)
+	since("1992", source, "", expected)
+end
+
+always("for x in a; do (b) | { c; }; done <<E\nE\n", '(for x in (a) (subshell b) | (group c)) (<< "E" [])')
+always("for x\ndo a; done", "(for x a)")
+always("case x in (a) b;; esac", "(case x ((a) b))")
+always("case x in esac", "(case x )")
+always("case x in (a|esac) b;; esac", "(case x ((a esac) b))")
+since("2001", "for x in; do a; done", "1:9: expected a word after 'in' but found ';'", "(for x in () a)")
+since("2001", "case x in a) b; esac", "1:17: expected ';;' but found 'esac'", "(case x ((a) b))")
+since("2001", "case x in a) esac", "1:14: expected ';;' but found 'esac'", "(case x ((a) ))")
+since("2016", "for x; do a; done", "1:6: expected 'do' for the 'for' on line 1 but found ';'", "(for x a)")
+since("2024", "case x in (esac) a;; esac", "1:12: expected a pattern but found 'esac'", "(case x ((esac) a))")
+since("2024", "case x in a) b ;& c) d;; esac", "1:17: unexpected '&'", "(case x ((a) b ;&) ((c) d))")
+since("2024", "$'a\\n'", '["$"+(sq "a\\\\n")]', '[(dsq "a\\n")]')
+since("2024", "$(b $'a')", '[(cmd b ["$"+(sq "a")])]', '[(cmd b [(dsq "a")])]')
+since("2024", "a <<E\n${x+$(b $'a')}\nE", `a (<< "E" [(param x + (cmd b ["$"+(sq "a")]))+"\\n"])`, `a (<< "E" [(param x + (cmd b [(dsq "a")]))+"\\n"])`)
+since("2024", "a <<$'E'\n$E\n", 'a (<< quoted "$E" [])', "2:1: here-document is missing its closing 'E' (incomplete)")
+since("2024", "export A=~", "export A=~", 'export decl:["A="+(tilde "")]')
+parses("a {x}>f", "a ({x}> f)", { edition = "1992", ioLocations = true })
+
+for _, edition in { "1988", "1990", "1996", "2025" } do
+	local ok, message = pcall(shluau.parse :: any, "a", { edition = edition })
+	check(edition, `{ok} {message}`, `false '{edition}' is not an edition of POSIX that specifies the shell`)
+end
+
 -- Nesting
 parses(string.rep("$((", 100) .. "1" .. string.rep("))", 100), "[" .. string.rep("(arith ", 100) .. '"1"' .. string.rep(")", 100) .. "]")
 fails(string.rep("(", 9999), "1:151: nesting is too deep")

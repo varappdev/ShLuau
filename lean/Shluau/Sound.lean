@@ -510,6 +510,13 @@ theorem wordsLoop_sound (d n : Nat) (a s : σ) (hn : L.size s < n)
       · exact .more hi ⟨t, ht, hw⟩
     · exact ⟨hi, Nat.le_refl _⟩
 
+omit hL hC in
+theorem _root_.Shluau.Grammar.NewlineList.first {a b : σ} (h : NewlineList L a b) :
+    ∃ c, Is L (· = .newline) a c := by
+  induction h with
+  | one h => exact ⟨_, h⟩
+  | more _ _ ih => exact ih
+
 theorem parseFor_sound (a s : σ) (ha : Reserved L "for" a s) :
     (parseFor L C d s).wp True fun s' => ForClause L G a s' ∧ L.size s' < L.size s := by
   simp only [parseFor, Res.wp_bind]
@@ -518,10 +525,11 @@ theorem parseFor_sound (a s : σ) (ha : Reserved L "for" a s) :
   dsimp only at *
   split
   · next hs =>
+    obtain ⟨hr, hs⟩ := hs
     simp only [Res.wp_bind]
     refine Res.wp_mono (skipNL_linebreak hL d s2) fun ⟨_, s3⟩ ⟨h3, z3⟩ => ?_
     exact Res.wp_mono (parseDoGroup_sound hL hC s3) fun s4 ⟨h4, z4⟩ =>
-      ⟨.sep ha h1 (.semi ⟨t, ht, hs⟩ h3) h4, by dsimp only at *; omega⟩
+      ⟨.sep hr ha h1 (.semi ⟨t, ht, hs⟩ h3) h4, by dsimp only at *; omega⟩
   · simp only [Res.wp_bind]
     refine Res.wp_mono (skipNL_sound hL d s1) fun ⟨nl, s3⟩ ⟨h3, z3, _⟩ => ?_
     dsimp only at *
@@ -534,6 +542,11 @@ theorem parseFor_sound (a s : σ) (ha : Reserved L "for" a s) :
     split
     · next hin =>
       have hin : Reserved L "in" s3 s4 := ⟨u, hu, hin⟩
+      simp only [Res.wp_bind]
+      refine Res.wp_mono (peek_sound hL d s4) fun w ⟨_, hw⟩ => ?_
+      split
+      · trivial
+      next hempty =>
       simp only [Res.wp_bind]
       refine Res.wp_mono (wordsLoop_sound hL d _ s4 s4 (Nat.lt_succ_self _) (.inl rfl))
         fun s5 ⟨h5, z5⟩ => ?_
@@ -558,12 +571,22 @@ theorem parseFor_sound (a s : σ) (ha : Reserved L "for" a s) :
       have z7' : L.size s7 ≤ L.size s5 := by split at z7 <;> omega
       refine Res.wp_mono (parseDoGroup_sound hL hC s7) fun s8 ⟨h8, z8⟩ => ⟨?_, by omega⟩
       rcases h5 with rfl | h5
-      · exact .inEmpty ha h1 hlb hin hseq h8
+      · refine .inEmpty ?_ ha h1 hlb hin hseq h8
+        by_cases hr : L.rules.forEmptyList
+        · exact hr
+        have hword : ¬ w.isWord := by
+          rcases hseq with ⟨⟨x, hx, rfl⟩, _⟩ | hn
+          · rw [(T_det hL hw hx).1]; decide
+          · obtain ⟨_, x, hx, rfl⟩ := hn.first
+            rw [(T_det hL hw hx).1]; decide
+        exact absurd ⟨hword, hr⟩ hempty
       · exact .inWords ha h1 hlb hin h5 hseq h8
     · refine Res.wp_mono (parseDoGroup_sound hL hC s3) fun s5 ⟨h5, z5⟩ => ⟨?_, by omega⟩
       cases nl
       · simp at h3; subst h3; exact .bare ha h1 h5
-      · exact .sep ha h1 (.newlines (by simpa using h3)) h5
+      · cases hr : L.rules.forSemicolon
+        · exact .linebreak hr ha h1 hlb h5
+        · exact .sep hr ha h1 (.newlines (by simpa using h3)) h5
 
 omit hC in
 theorem patternLoop_sound (d n : Nat) (a s : σ) (hn : L.size s < n) (hi : PatternList L a s) :
@@ -580,13 +603,6 @@ theorem patternLoop_sound (d n : Nat) (a s : σ) (hn : L.size s < n) (hi : Patte
       refine Res.wp_mono (expect_sound hL (by rfl) d s') fun s1 ⟨h1, z1⟩ => ?_
       exact Res.wp_mono (ih s1 (by omega) (.more hi ⟨t, ht, hp⟩ h1)) fun _ ⟨h, z⟩ => ⟨h, by omega⟩
     · exact ⟨hi, Nat.le_refl _⟩
-
-omit hL hC in
-theorem _root_.Shluau.Grammar.NewlineList.first {a b : σ} (h : NewlineList L a b) :
-    ∃ c, Is L (· = .newline) a c := by
-  induction h with
-  | one h => exact ⟨_, h⟩
-  | more _ _ ih => exact ih
 
 omit hL hC in
 theorem _root_.Shluau.Grammar.Linebreak.trans {a b c : σ} (h1 : Linebreak L a b)
@@ -612,7 +628,8 @@ theorem _root_.Shluau.Grammar.CompoundList.after {a b c : σ} (h : CompoundList 
 /-- An item, and whether `esac` comes next because it had no terminator. -/
 theorem parseCaseItem_sound (s : σ) {t0 s0} (h0 : T L s t0 s0) (hne : t0 ≠ .lit "esac") :
     (parseCaseItem L C d s).wp True fun s' =>
-      (CaseItem L G s s' ∨ (CaseItemNs L G s s' ∧ ∃ z, Reserved L "esac" s' z)) ∧
+      (CaseItem L G s s' ∨ (CaseItemNs L G s s' ∧ L.rules.optionalLastTerminator ∧
+        ∃ z, Reserved L "esac" s' z)) ∧
       L.size s' < L.size s := by
   simp only [parseCaseItem, Res.wp_bind]
   refine Res.wp_mono (next_sound hL d s) fun ⟨t, s1⟩ ⟨ht, z1, _⟩ => ?_
@@ -620,8 +637,11 @@ theorem parseCaseItem_sound (s : σ) {t0 s0} (h0 : T L s t0 s0) (hne : t0 ≠ .l
   dsimp only at *
   refine Res.wp_mono (P := fun s2 => PatternList L s s2 ∧ L.size s2 < L.size s) ?_ ?_
   · split
-    · next hp => exact Res.wp_mono (expect_sound hL (by rfl) d s0) fun s2 ⟨h2, z2⟩ =>
-        ⟨.paren ⟨t0, ht, hp⟩ h2, by omega⟩
+    · next hp =>
+      refine Res.wp_mono (expect_sound hL (by rfl) d s0) fun s2 ⟨⟨u, hu, hw⟩, z2⟩ =>
+        ⟨.paren ⟨t0, ht, hp⟩ ⟨u, hu, ?_⟩, by omega⟩
+      simp only [Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne] at hw
+      exact ⟨hw.1, fun he => hw.2.resolve_left (· he)⟩
     · refine Res.wp_mono (expect_sound hL (by rfl) d s) fun s2 ⟨⟨u, hu, hw⟩, z2⟩ => ⟨?_, z2⟩
       obtain ⟨rfl, rfl⟩ := T_det hL h0 hu
       exact .one ⟨t0, ht, hw, hne⟩
@@ -654,6 +674,7 @@ theorem parseCaseItem_sound (s : σ) {t0 s0} (h0 : T L s t0 s0) (hne : t0 ≠ .l
     · exact .body h3 h4 h6 hend
   split
   · next he =>
+    obtain ⟨hr, he⟩ := he
     simp only [Res.wp_bind]
     refine Res.wp_mono (skipNL_sound hL d s6) fun ⟨nl, s8⟩ ⟨h8, z8, _⟩ => ?_
     dsimp only at *
@@ -664,7 +685,7 @@ theorem parseCaseItem_sound (s : σ) {t0 s0} (h0 : T L s t0 s0) (hne : t0 ≠ .l
         have := (T_det hL hv hx).1
         simp [he] at this
     subst this
-    refine ⟨.inr ⟨?_, s7, v, hv, he⟩, by omega⟩
+    refine ⟨.inr ⟨?_, hr, s7, v, hv, he⟩, by omega⟩
     rcases h6 with rfl | h6
     · exact .empty h3 h4 h5
     · exact .body h3 h4 h6
@@ -672,9 +693,11 @@ theorem parseCaseItem_sound (s : σ) {t0 s0} (h0 : T L s t0 s0) (hne : t0 ≠ .l
 
 /-- The items read so far: none, or a list with or without a final terminator. -/
 theorem caseLoop_sound (n : Nat) (a s : σ) (hn : L.size s < n)
-    (hi : s = a ∨ CaseList L G a s ∨ (CaseListNs L G a s ∧ ∃ z, Reserved L "esac" s z)) :
+    (hi : s = a ∨ CaseList L G a s ∨
+      (CaseListNs L G a s ∧ L.rules.optionalLastTerminator ∧ ∃ z, Reserved L "esac" s z)) :
     (caseLoop L C d n s).wp True fun s' => L.size s' ≤ L.size s ∧
-      ∃ m, (m = a ∨ CaseList L G a m ∨ CaseListNs L G a m) ∧ Reserved L "esac" m s' := by
+      ∃ m, (m = a ∨ CaseList L G a m ∨ (CaseListNs L G a m ∧ L.rules.optionalLastTerminator)) ∧
+        Reserved L "esac" m s' := by
   induction n generalizing s with
   | zero => omega
   | succ n ih =>
@@ -682,7 +705,7 @@ theorem caseLoop_sound (n : Nat) (a s : σ) (hn : L.size s < n)
     refine Res.wp_mono (next_sound hL d s) fun ⟨t, s'⟩ ⟨ht, z, _⟩ => ?_
     dsimp only at *
     split
-    · next he => exact ⟨z, s, hi.imp_right (·.imp_right (·.1)), t, ht, he⟩
+    · next he => exact ⟨z, s, hi.imp_right (·.imp_right fun h => ⟨h.1, h.2.1⟩), t, ht, he⟩
     split
     · trivial
     next hne _ =>
@@ -690,7 +713,7 @@ theorem caseLoop_sound (n : Nat) (a s : σ) (hn : L.size s < n)
     refine Res.wp_mono (parseCaseItem_sound hL hC s ht hne) fun s1 ⟨h1, z1⟩ => ?_
     refine Res.wp_mono (ih s1 (by omega) (.inr ?_)) fun _ ⟨z, h⟩ => ⟨by omega, h⟩
     have hi' : s = a ∨ CaseList L G a s := by
-      rcases hi with h | h | ⟨_, z, u, hu, he⟩
+      rcases hi with h | h | ⟨_, _, z, u, hu, he⟩
       · exact .inl h
       · exact .inr h
       · exact absurd ((T_det hL ht hu).1.trans he) hne
@@ -711,10 +734,10 @@ theorem parseCase_sound (a s : σ) (ha : Reserved L "case" a s) :
   dsimp only at *
   refine Res.wp_mono (caseLoop_sound hL hC _ s4 s4 (Nat.lt_succ_self _) (.inl rfl))
     fun s5 ⟨z5, m, hm, he⟩ => ⟨?_, by omega⟩
-  rcases hm with rfl | hm | hm
+  rcases hm with rfl | hm | ⟨hm, hr⟩
   · exact .empty ha h1 h2 h3 h4 he
   · exact .list ha h1 h2 h3 h4 hm he
-  · exact .listNs ha h1 h2 h3 h4 hm he
+  · exact .listNs hr ha h1 h2 h3 h4 hm he
 
 end
 

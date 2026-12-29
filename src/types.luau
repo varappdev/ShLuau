@@ -18,11 +18,18 @@ export type ParseError = {
 	incomplete: boolean,
 }
 
+-- The editions of POSIX that specify the shell, by the year of the IEEE standard or
+-- corrigendum.
+export type Edition = "1992" | "2001" | "2002" | "2004" | "2008" | "2013" | "2016" | "2017" | "2024"
+
 export type Options = {
+	-- The edition whose syntax to follow. The default is the latest.
+	edition: Edition?,
 	-- Alias names and values, substituted as described in POSIX 2.3.1. The table
 	-- is read during parsing, so a `Reader` sees changes made between commands.
 	aliases: { [string]: string }?,
-	-- Recognize the optional `{name}>file` form as a redirection.
+	-- Recognize the `{name}>file` form as a redirection. It is optional in the 2024
+	-- edition, and an extension in the others.
 	ioLocations: boolean?,
 }
 
@@ -37,7 +44,7 @@ export type Escaped = { kind: "Escaped", value: string, span: Span }
 
 export type SingleQuoted = { kind: "SingleQuoted", value: string, span: Span }
 
--- `$'...'`. The value has its escape sequences decoded.
+-- `$'...'`, since the 2024 edition. The value has its escape sequences decoded.
 export type DollarSingleQuoted = { kind: "DollarSingleQuoted", value: string, span: Span }
 
 export type DoubleQuoted = { kind: "DoubleQuoted", parts: { WordPart }, span: Span }
@@ -94,7 +101,7 @@ export type Word = {
 	kind: "Word",
 	parts: { WordPart },
 	-- True for the `name=value` operands of `export` and `readonly`, which are
-	-- expanded like assignments.
+	-- expanded like assignments since the 2024 edition.
 	assignment: boolean?,
 	span: Span,
 }
@@ -169,7 +176,7 @@ export type ForClause = {
 export type CaseItem = {
 	patterns: { Word },
 	body: { AndOr }, -- may be empty
-	fallthrough: boolean, -- ended by `;&`
+	fallthrough: boolean, -- ended by `;&`, since the 2024 edition
 	span: Span,
 }
 

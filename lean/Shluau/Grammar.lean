@@ -1,10 +1,13 @@
 import Shluau.Basic
 /-!
-# The shell grammar of POSIX.1-2024, section 2.10.2
+# The shell grammar of every edition of POSIX, section 2.10.2
 
 This file is the specification, so it is the part to check by eye against the
 standard. Every relation has the name of the production it transcribes, and
 recursive productions recurse on the same side as in the standard.
+
+It is the grammar of POSIX.1-2024. Where an older edition differs, a production has
+a condition on `L.rules`; see `Edition.rules` for what each edition has.
 
 `X s s'` means that an `X` can be read from state `s`, leaving state `s'`. The
 parameter `C` stands for `compound_command` in the productions below it, and is
@@ -184,24 +187,31 @@ inductive Wordlist : σ → σ → Prop
 
 inductive ForClause : σ → σ → Prop
   | bare {a b c d} : Reserved L "for" a b → Name L b c → DoGroup L C c d → ForClause a d
-  | sep {a b c d e} : Reserved L "for" a b → Name L b c → SequentialSep L c d →
-      DoGroup L C d e → ForClause a e
-  | inEmpty {a b c d e f g} : Reserved L "for" a b → Name L b c → Linebreak L c d →
-      Reserved L "in" d e → SequentialSep L e f → DoGroup L C f g → ForClause a g
+  | linebreak {a b c d e} : L.rules.forSemicolon = false → Reserved L "for" a b →
+      Name L b c → Linebreak L c d → DoGroup L C d e → ForClause a e
+  | sep {a b c d e} : L.rules.forSemicolon → Reserved L "for" a b → Name L b c →
+      SequentialSep L c d → DoGroup L C d e → ForClause a e
+  | inEmpty {a b c d e f g} : L.rules.forEmptyList → Reserved L "for" a b → Name L b c →
+      Linebreak L c d → Reserved L "in" d e → SequentialSep L e f → DoGroup L C f g →
+      ForClause a g
   | inWords {a b c d e f g h} : Reserved L "for" a b → Name L b c → Linebreak L c d →
       Reserved L "in" d e → Wordlist L e f → SequentialSep L f g → DoGroup L C g h → ForClause a h
 
-/-- Rule 4: `esac` is reserved only as a first pattern without a parenthesis. -/
+/-- Rule 4: `esac` is reserved as a first pattern. Since 2024, it is not after a
+parenthesis. -/
 inductive PatternList : σ → σ → Prop
   | one {a b} : Is L (fun t => t.isWord ∧ t ≠ .lit "esac") a b → PatternList a b
-  | paren {a b c} : O L .lparen a b → Word L b c → PatternList a c
+  | paren {a b c} : O L .lparen a b →
+      Is L (fun t => t.isWord ∧ (t = .lit "esac" → L.rules.parenthesizedEsac)) b c →
+      PatternList a c
   | more {a b c d} : PatternList a b → O L .pipe b c → Word L c d → PatternList a d
 
 inductive CaseItemNs : σ → σ → Prop
   | empty {a b c d} : PatternList L a b → O L .rparen b c → Linebreak L c d → CaseItemNs a d
   | body {a b c d} : PatternList L a b → O L .rparen b c → CompoundList L C c d → CaseItemNs a d
 
-/-- `DSEMI linebreak` or `SEMI_AND linebreak`. -/
+/-- `DSEMI linebreak` or `SEMI_AND linebreak`. The lexer only has a token SEMI_AND
+since 2024. -/
 inductive CaseEnd : σ → σ → Prop
   | dsemi {a b c} : O L .dsemi a b → Linebreak L b c → CaseEnd a c
   | semiAnd {a b c} : O L .semiAnd a b → Linebreak L b c → CaseEnd a c
@@ -224,9 +234,9 @@ inductive CaseClause : σ → σ → Prop
   | list {a b c d e f g h} : Reserved L "case" a b → Word L b c → Linebreak L c d →
       Reserved L "in" d e → Linebreak L e f → CaseList L C f g → Reserved L "esac" g h →
       CaseClause a h
-  | listNs {a b c d e f g h} : Reserved L "case" a b → Word L b c → Linebreak L c d →
-      Reserved L "in" d e → Linebreak L e f → CaseListNs L C f g → Reserved L "esac" g h →
-      CaseClause a h
+  | listNs {a b c d e f g h} : L.rules.optionalLastTerminator → Reserved L "case" a b →
+      Word L b c → Linebreak L c d → Reserved L "in" d e → Linebreak L e f →
+      CaseListNs L C f g → Reserved L "esac" g h → CaseClause a h
   | empty {a b c d e f g} : Reserved L "case" a b → Word L b c → Linebreak L c d →
       Reserved L "in" d e → Linebreak L e f → Reserved L "esac" f g → CaseClause a g
 

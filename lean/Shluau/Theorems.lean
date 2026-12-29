@@ -63,40 +63,40 @@ end
 
 /-- **Termination and absence of faults.** For every sequence of bytes, the
 parser finishes with a program, a syntax error, or "nesting is too deep". -/
-theorem parse_total (ioLocations : Bool) (maxDepth : Nat) (text : Text) :
-    parse ioLocations maxDepth text ≠ .fault := by
-  have h := parser_correct (Bytes.lexer_lawful ioLocations) maxDepth ⟨text, []⟩ (by
+theorem parse_total (o : Options) (maxDepth : Nat) (text : Text) :
+    parse o maxDepth text ≠ .fault := by
+  have h := parser_correct (Bytes.lexer_lawful o) maxDepth ⟨text, []⟩ (by
     simp [Bytes.lexer, Bytes.lexerOf])
   unfold parse
-  cases hp : parseProgram (Bytes.lexer ioLocations) false maxDepth ⟨text, []⟩ <;>
+  cases hp : parseProgram (Bytes.lexer o) false maxDepth ⟨text, []⟩ <;>
     rw [hp] at h <;> simp_all [bind, Res.bind, pure]
 
 /-- **Soundness.** What the parser accepts is a program of the POSIX grammar. -/
-theorem parse_sound {ioLocations : Bool} {maxDepth : Nat} {text : Text}
-    (h : parse ioLocations maxDepth text = .ok ()) :
-    Program (Bytes.lexer ioLocations) ⟨text, []⟩ := by
-  have h' := parser_correct (Bytes.lexer_lawful ioLocations) maxDepth ⟨text, []⟩ (by
+theorem parse_sound {o : Options} {maxDepth : Nat} {text : Text}
+    (h : parse o maxDepth text = .ok ()) :
+    Program (Bytes.lexer o) ⟨text, []⟩ := by
+  have h' := parser_correct (Bytes.lexer_lawful o) maxDepth ⟨text, []⟩ (by
     simp [Bytes.lexer, Bytes.lexerOf])
   unfold parse at h
-  cases hp : parseProgram (Bytes.lexer ioLocations) false maxDepth ⟨text, []⟩ <;>
+  cases hp : parseProgram (Bytes.lexer o) false maxDepth ⟨text, []⟩ <;>
     rw [hp] at h h' <;> simp_all [bind, Res.bind, pure]
 
 /-- **Completeness.** A program of the POSIX grammar is never called a syntax
 error: the parser accepts it, or says that it nests too deeply. -/
-theorem parse_complete (ioLocations : Bool) (maxDepth : Nat) {text : Text}
-    (h : Program (Bytes.lexer ioLocations) ⟨text, []⟩) :
-    parse ioLocations maxDepth text = .ok () ∨ parse ioLocations maxDepth text = .tooDeep := by
-  have h' := parser_correct (Bytes.lexer_lawful ioLocations) maxDepth ⟨text, []⟩ (by
+theorem parse_complete (o : Options) (maxDepth : Nat) {text : Text}
+    (h : Program (Bytes.lexer o) ⟨text, []⟩) :
+    parse o maxDepth text = .ok () ∨ parse o maxDepth text = .tooDeep := by
+  have h' := parser_correct (Bytes.lexer_lawful o) maxDepth ⟨text, []⟩ (by
     simp [Bytes.lexer, Bytes.lexerOf])
   unfold parse
-  cases hp : parseProgram (Bytes.lexer ioLocations) false maxDepth ⟨text, []⟩ <;>
+  cases hp : parseProgram (Bytes.lexer o) false maxDepth ⟨text, []⟩ <;>
     rw [hp] at h' <;> simp_all [bind, Res.bind, pure]
 
 /-- **The nesting limit is only a limit.** Raising it never changes an answer
 other than "nesting is too deep". -/
-theorem parse_depth_irrelevant (ioLocations : Bool) (d d' : Nat) (text : Text) :
-    (parse ioLocations d text).Agree (parse ioLocations d' text) :=
-  .bind (parseProgram_agree rfl rfl rfl (Bytes.lexer_lawful ioLocations).agrees _ _ _ _)
+theorem parse_depth_irrelevant (o : Options) (d d' : Nat) (text : Text) :
+    (parse o d text).Agree (parse o d' text) :=
+  .bind (parseProgram_agree rfl rfl rfl rfl (Bytes.lexer_lawful o).agrees _ _ _ _)
     fun _ => .refl _
 
 /-! None of them depends on anything but Lean's standard axioms. -/

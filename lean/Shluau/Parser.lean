@@ -187,13 +187,15 @@ def wordsLoop (d : Nat) : Nat → σ → Res σ
 def parseFor (d : Nat) (s : σ) : Res σ := do
   let s ← expect L (·.isNameTok) d s
   let (t, s1) ← L.next d s
-  if t = .op .semi then
+  if L.rules.forSemicolon ∧ t = .op .semi then
     let (_, s) ← skipNL L d s1
     parseDoGroup L C d s
   else
     let (_, s) ← skipNL L d s
     let (t, s1) ← L.next d s
     if t = .lit "in" then
+      let w ← peek L d s1
+      if ¬ w.isWord ∧ ¬ L.rules.forEmptyList then .syntaxError else
       let s ← wordsLoop L d (L.size s1 + 1) s1
       let (t, s1) ← L.next d s
       let s := if t = .op .semi then s1 else s
@@ -214,7 +216,9 @@ def patternLoop (d : Nat) : Nat → σ → Res σ
 /-- `parseCaseItem`, and the newlines that `parseCase` skips after it. -/
 def parseCaseItem (d : Nat) (s : σ) : Res σ := do
   let (first, s1) ← L.next d s
-  let s ← expect L (·.isWord) d (if first = .op .lparen then s1 else s)
+  let s ← (if first = .op .lparen then
+      expect L (fun t => t.isWord && (t != .lit "esac" || L.rules.parenthesizedEsac)) d s1
+    else expect L (·.isWord) d s : Res σ)
   let s ← patternLoop L d (L.size s + 1) s
   let s ← expect L (· = .op .rparen) d s
   let (_, s) ← skipNL L d s
@@ -224,7 +228,7 @@ def parseCaseItem (d : Nat) (s : σ) : Res σ := do
   if t = .op .semiAnd ∨ t = .op .dsemi then
     let (_, s) ← skipNL L d s'
     return s
-  else if t = .lit "esac" then
+  else if L.rules.optionalLastTerminator ∧ t = .lit "esac" then
     let (_, s) ← skipNL L d s
     return s
   else .syntaxError

@@ -42,6 +42,8 @@ local function fragments(): string
 	return table.concat(pieces)
 end
 
+local EDITIONS: { shluau.Edition } = { "1992", "2001", "2002", "2004", "2008", "2013", "2016", "2017", "2024" }
+
 -- Replaces a random part of the source with fragments.
 local function mutate(source: string): string
 	local start = math.random(#source + 1)
@@ -65,7 +67,9 @@ for i = 1, count do
 		elseif i % 4 == 1 then command(3)
 		else mutate(command(3))
 	local ioLocations = math.random(2) == 1
-	local program, err = shluau.parse(source, { ioLocations = ioLocations })
+	-- Half of the time the latest, since its syntax has the most to get wrong.
+	local edition: shluau.Edition = if math.random(2) == 1 then "2024" else EDITIONS[math.random(#EDITIONS)]
+	local program, err = shluau.parse(source, { edition = edition, ioLocations = ioLocations })
 	local result = if program
 		then "ok"
 		elseif err and err.message == "nesting is too deep" then "too-deep"
@@ -73,5 +77,5 @@ for i = 1, count do
 	local hex = string.gsub(source, ".", function(character)
 		return string.format("%02x", string.byte(character))
 	end)
-	print(`{if ioLocations then 1 else 0} {result} {hex}`)
+	print(`{edition} {if ioLocations then 1 else 0} {result} {hex}`)
 end

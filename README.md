@@ -42,10 +42,12 @@ line.
 
 The options are:
 
+- `edition`: the [edition of POSIX](#editions) to follow, such as `"1992"`. The
+  default is `"2024"`.
 - `aliases`: a table of alias names and values to substitute. A reader sees
   changes made to it between commands.
-- `ioLocations`: recognize `{name}>file`, which POSIX makes optional. The default
-  is `false`.
+- `ioLocations`: recognize `{name}>file`, which is optional in the 2024 edition and
+  an extension in the others. The default is `false`.
 
 ## Syntax tree
 
@@ -64,9 +66,39 @@ In outline:
 
 Nodes have a `span` with their position in the source.
 
+## Editions
+
+There is a mode for every edition of POSIX that specifies the shell. The first was
+POSIX.2 in 1992. The editions of 1988, 1990 and 1996 only specify the C interface,
+so asking for one of them raises an error.
+
+| `edition` | Standard | Syntax |
+| --- | --- | --- |
+| `"1992"` | IEEE Std 1003.2-1992, also ISO/IEC 9945-2:1993 | |
+| `"2001"` | IEEE Std 1003.1-2001 (Issue 6) | `for x in; do` with no words; no `;;` needed after the last `case` item |
+| `"2002"` | 1003.1-2001 with Corrigendum 1 | as 2001 |
+| `"2004"` | 1003.1-2001 with Corrigendum 2 | as 2001 |
+| `"2008"` | IEEE Std 1003.1-2008 (Issue 7) | as 2001 |
+| `"2013"` | 1003.1-2008 with Corrigendum 1 | as 2001 |
+| `"2016"` | 1003.1-2008 with Corrigendum 2 | `for x; do` |
+| `"2017"` | IEEE Std 1003.1-2017, also called the 2018 edition | as 2016 |
+| `"2024"` | IEEE Std 1003.1-2024 (Issue 8) | `$'...'`, `;&`, `(esac)` as a pattern, and operands of `export` and `readonly` read as assignments |
+
+Each edition also has the syntax of the ones before it. The parser rejects what the
+grammar of an edition doesn't have, even where shells of the time accepted it. In
+editions before 2024, `$'a'` is a `$` followed by a quoted `a`, which POSIX left
+unspecified.
+
+The syntax of 1992 is taken from two later documents, because the standard itself is
+not published online: the
+[Single UNIX Specification of 1997](https://pubs.opengroup.org/onlinepubs/7908799/xcu/chap2.html),
+which contains its grammar, and a
+[draft of its amendment](https://www.open-std.org/jtc1/sc22/open/n2972.pdf), which
+says what it changes.
+
 ## Conformance
 
-The parser follows the Shell Command Language chapter of
+By default, the parser follows the Shell Command Language chapter of
 [POSIX.1-2024](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html),
 including alias substitution, here-documents, `$'...'`, `;&`, and line
 continuations anywhere in a token.
@@ -89,9 +121,9 @@ Where POSIX leaves a choice, or shells differ from it:
 ## Verification
 
 [`lean`](lean) has a model of the parser in Lean 4, with proofs that for any input
-it finishes, that it accepts only programs of the POSIX grammar, and that it
-rejects none of them except for nesting too deeply. The proofs are about the
-model, not the Luau code. A test compares the two on random scripts. Alias
+it finishes, that it accepts only programs of the grammar of the chosen edition,
+and that it rejects none of them except for nesting too deeply. The proofs are
+about the model, not the Luau code. A test compares the two on random scripts. Alias
 substitution and the contents of the syntax tree are not verified.
 
 ## Tests
