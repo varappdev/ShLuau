@@ -25,11 +25,22 @@ that both give the same answer on random scripts, valid and invalid.
 
 **`Grammar.lean` says what POSIX says.** The standard is written in English, with a
 grammar and rules for reading tokens. No proof can show that a formal version of it
-is right, so this file is meant to be compared with section 2.10.2 by eye. It was
-transcribed without the text of the standard at hand, so that comparison is still
-to be done. It makes one rule explicit that the grammar only implies: a word after
-the start of a simple command belongs to that command, so `echo fi` never ends an
-`if`.
+is right, so it was compared with two copies of section 2.10, production by
+production and rule by rule:
+
+- [Morbig](https://github.com/colis-anr/morbig), a parser whose grammar is by its own
+  account almost a verbatim copy of the 2018 edition. Everything matches except the
+  changes made in 2024: `;&`, the `(` before a pattern, and IO_LOCATION.
+- The [reference](https://docs.rs/crate/yosh/0.2.2/source/docs/posix-shell-reference.md)
+  of the yosh shell, which copies the grammar of the 2024 edition and sums up its
+  rules. Everything matches.
+
+The official text itself was not at hand, so those three changes rest on the second
+copy alone.
+
+`Grammar.lean` states one thing that is only in the rules. By rule 1, a reserved word
+is recognized where a command starts or where no other word can come next. So in
+`echo fi` the `fi` is an argument, and in `{ (a) >f }` the `}` closes the group.
 
 **The lexer is the definition of a token.** The standard describes tokens, quoting and
 expansions only in prose. The proofs show that the lexer finishes on every input and

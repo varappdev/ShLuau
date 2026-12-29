@@ -113,8 +113,9 @@ inductive FunctionDefinition : σ → σ → Prop
       Linebreak L d e → CompoundRedirected L C e f → FunctionDefinition a f
 
 /-- The side condition on `simple` is the part of the token rules that the BNF
-does not show. After a simple command has begun, no rule converts a word to a
-reserved word, so a WORD there always belongs to the command: `echo fi` has an
+does not show. Rule 1 recognizes a reserved word at the start of a command, or where
+no other word can come next. After a simple command has begun, a WORD can always
+come next, so it belongs to the command: `echo fi` has an
 argument `fi`, and never ends an `if`. (There is always a next token: at least
 `eof`.) -/
 inductive Command : σ → σ → Prop
