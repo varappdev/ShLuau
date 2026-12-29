@@ -87,7 +87,8 @@ so asking for one of them raises an error.
 Each edition also has the syntax of the ones before it. The parser rejects what the
 grammar of an edition doesn't have, even where shells of the time accepted it. For
 example, the text of 1992 calls the last `;;` optional, but its grammar requires it,
-and the standard says that the grammar takes precedence.
+and the standard says that the grammar takes precedence. The IEEE confirmed this
+reading in interpretation 46 of IEEE Std 1003.2-1992/INT (December 1994).
 
 There are three exceptions:
 
