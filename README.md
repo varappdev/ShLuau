@@ -83,12 +83,23 @@ Where POSIX leaves a choice, or shells differ from it:
 - The contents of `$((...))` are kept as word parts. POSIX expands them before
   evaluating them, so the expression is only known at run time.
 - Nesting is limited to 150 levels.
+- In `{ (a) >f }`, the `}` closes the group, as the POSIX grammar allows. Some
+  shells need a `;` before it.
+
+## Verification
+
+[`lean`](lean) has a model of the parser in Lean 4, with proofs that for any input
+it finishes, that it accepts only programs of the POSIX grammar, and that it
+rejects none of them except for nesting too deeply. The proofs are about the
+model, not the Luau code. A test compares the two on random scripts. Alias
+substitution and the contents of the syntax tree are not verified.
 
 ## Tests
 
 ```sh
 luau-analyze src tests
 luau tests/run.luau
+(cd lean && lake build) && tests/model.sh # needs Lean 4
 ```
 
 ## License
