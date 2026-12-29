@@ -9,6 +9,8 @@ recursive productions recurse on the same side as in the standard.
 `X s s'` means that an `X` can be read from state `s`, leaving state `s'`. The
 parameter `C` stands for `compound_command` in the productions below it, and is
 tied to the real one in `CompoundCommand`.
+
+Alias substitution (2.3.1) is not part of this specification.
 -/
 
 namespace Shluau
@@ -31,8 +33,8 @@ def O (o : Op) : σ → σ → Prop := Is L (· = .op o)
 /-- A reserved word, recognized by rule 1 or 6. -/
 def Reserved (w : String) : σ → σ → Prop := Is L (· = .lit w)
 def Word : σ → σ → Prop := Is L (·.isWord)
-/-- NAME, rules 5 and 8. No reserved word that can start a command is allowed
-where rule 8 applies; see `FunctionDefinition`. -/
+/-- NAME by rule 5, after `for`, where a reserved word is allowed. Rule 8 doesn't
+allow one; see `FunctionDefinition`. -/
 def Name : σ → σ → Prop := Is L (·.isNameTok)
 
 inductive NewlineList : σ → σ → Prop
@@ -258,9 +260,9 @@ inductive ProgramBody : σ → σ → Prop
       ProgramBody a d
   | empty {a b} : Linebreak L a b → ProgramBody a b
 
-/-- A whole script. -/
+/-- A whole script. Every here-document must have its body before the end. -/
 def Program (a : σ) : Prop :=
-  ∃ b c, ProgramBody L (CompoundCommand L) a b ∧ Is L (· = .eof) b c
+  ∃ b c, ProgramBody L (CompoundCommand L) a b ∧ Is L (· = .eof) b c ∧ L.clear b
 
 /-- The commands of `$(...)` with the closing parenthesis. A here-document must
 have its body before the parenthesis. -/
