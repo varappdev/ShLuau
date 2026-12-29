@@ -26,32 +26,18 @@ that both give the same answer on random scripts, valid and invalid.
 
 **`Grammar.lean` says what POSIX says.** The standard is written in English, with a
 grammar and rules for reading tokens. No proof can show that a formal version of it
-is right, so it was compared with two copies of section 2.10, production by
-production and rule by rule:
-
-- [Morbig](https://github.com/colis-anr/morbig), a parser whose grammar is by its own
-  account almost a verbatim copy of the 2018 edition. Everything matches except the
-  changes made in 2024: `;&`, the `(` before a pattern, and IO_LOCATION.
-- The [reference](https://docs.rs/crate/yosh/0.2.2/source/docs/posix-shell-reference.md)
-  of the yosh shell, which copies the grammar of the 2024 edition and sums up its
-  rules. Everything matches.
-
-Those three changes rest on the second copy alone.
+is right, so it was compared with section 2.10 of the published
+[2024 edition](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html),
+production by production and rule by rule.
 
 Where the editions differ, a production has a condition on the rules of the edition,
-which are in `Edition.rules`. They come from:
+which are in `Edition.rules`. They come from comparing the published grammars of 2004,
+2008, 2013, 2016, 2018 and 2024 with each other. For 1992, 2001 and 2002, whose text is
+not online, the main README says what was used instead.
 
-- 1992: the grammar in the Single UNIX Specification of 1997, and a draft of the
-  amendment P1003.2b, which says what it changes. The standard of 1992 itself is not
-  published online.
-- 2001 to 2004: the `for` and `case` productions of the 2004 edition. The rationale
-  names no change to the grammar in either corrigendum.
-- 2008 and 2013: the change of 2016 is defect 581, which was reported against 2008,
-  and the rationale lists it under Corrigendum 2. The grammar of these two editions
-  was not read.
-- 2016 and 2017: the `for` and `case` productions of the 2018 edition.
-
-These were read through a tool that summarizes web pages, not in full.
+One difference is left out on purpose. Before 2013, `else_part` has
+`Elif compound_list Then else_part`, with no commands after `Then`. That is a misprint,
+and `Grammar.lean` has the corrected production for every edition.
 
 `Grammar.lean` states one thing that is only in the rules. By rule 1, a reserved word
 is recognized where a command starts or where no other word can come next. So in
@@ -65,7 +51,8 @@ the tokens the prose asks for. That is covered by tests.
 ## What is not covered
 
 - Alias substitution.
-- The operands of `export` and `readonly`, which only differ in the syntax tree.
+- What only changes the syntax tree between editions: the operands of `export` and
+  `readonly`, and `\{` in `"${x-\{}"`.
 - The syntax tree: that its nodes, values and spans are right. The theorems are about
   whether a script is accepted.
 - Errors raised by Luau itself. The model has no type errors, `nil` indexing, stack

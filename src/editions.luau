@@ -13,6 +13,8 @@ export type Rules = {
 	parenthesizedEsac: boolean,
 	-- The `name=value` operands of `export` and `readonly` are read as assignments.
 	declarationUtilities: boolean,
+	-- `\{` stands for `{` in `"${x-\{}"`, as `\}` does for `}`.
+	escapedOpeningBrace: boolean,
 	-- `for name; do`
 	forSemicolon: boolean,
 	-- `for name in; do`
@@ -26,6 +28,7 @@ local ISSUE_8: Rules = {
 	caseFallthrough = true,
 	parenthesizedEsac = true,
 	declarationUtilities = true,
+	escapedOpeningBrace = false,
 	forSemicolon = true,
 	forEmptyList = true,
 	optionalLastTerminator = true,
@@ -36,6 +39,7 @@ ISSUE_7_TC2.dollarSingleQuotes = false
 ISSUE_7_TC2.caseFallthrough = false
 ISSUE_7_TC2.parenthesizedEsac = false
 ISSUE_7_TC2.declarationUtilities = false
+ISSUE_7_TC2.escapedOpeningBrace = true
 
 local ISSUE_6 = table.clone(ISSUE_7_TC2)
 ISSUE_6.forSemicolon = false

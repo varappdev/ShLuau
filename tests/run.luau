@@ -195,6 +195,8 @@ since("2024", "$'a\\n'", '["$"+(sq "a\\\\n")]', '[(dsq "a\\n")]')
 since("2024", "$(b $'a')", '[(cmd b ["$"+(sq "a")])]', '[(cmd b [(dsq "a")])]')
 since("2024", "a <<E\n${x+$(b $'a')}\nE", `a (<< "E" [(param x + (cmd b ["$"+(sq "a")]))+"\\n"])`, `a (<< "E" [(param x + (cmd b [(dsq "a")]))+"\\n"])`)
 since("2024", "a <<$'E'\n$E\n", 'a (<< quoted "$E" [])', "2:1: here-document is missing its closing 'E' (incomplete)")
+since("2024", "\"${x-\\{\\}}\"", '[(dq (param x - "{}"))]', '[(dq (param x - "\\\\{}"))]')
+always("if a; then b; elif c; then d; fi", "(if (a => b) (c => d))")
 since("2024", "export A=~", "export A=~", 'export decl:["A="+(tilde "")]')
 parses("a {x}>f", "a ({x}> f)", { edition = "1992", ioLocations = true })
 

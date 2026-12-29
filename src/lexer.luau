@@ -77,6 +77,9 @@ local ESCAPABLE: { [Mode]: { [number]: boolean } } = {
 	arithmetic = set("$`\\"),
 }
 
+-- The same for `doubleBrace` in editions with `escapedOpeningBrace`.
+local ESCAPABLE_WITH_BRACES = set('$`"\\{}')
+
 local SIMPLE_ESCAPES: { [string]: string } = {
 	['"'] = '"',
 	["'"] = "'",
@@ -480,7 +483,9 @@ end
 function readParts(lx: Lexer, mode: Mode): ({ WordPart }, { [WordPart]: number }, number, string?)
 	local src = lx.src
 	local unquoted = mode == "word" or mode == "brace"
-	local escapable = ESCAPABLE[mode]
+	local escapable = if mode == "doubleBrace" and lx.rules.escapedOpeningBrace
+		then ESCAPABLE_WITH_BRACES
+		else ESCAPABLE[mode]
 	local parts: { WordPart } = {}
 	local starts: { [WordPart]: number } = {}
 	local stop = src.pos
